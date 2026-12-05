@@ -7,7 +7,9 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
+import retrofit2.http.Path
 
 interface ApiService {
     @GET("api/v1/me")
@@ -35,4 +37,34 @@ interface ApiService {
         @Part("lng") lng: RequestBody? = null,
         @Part file: MultipartBody.Part,
     ): RelicDto
+
+    @POST("api/v1/drafts/active")
+    suspend fun startOrGetDraft(@Body body: DraftStartRequest): DraftDto
+
+    @GET("api/v1/drafts/active")
+    suspend fun getActiveDraft(): DraftDto?
+
+    @PUT("api/v1/drafts/{id}/filters")
+    suspend fun updateDraftFilters(
+        @Path("id") draftId: String,
+        @Body body: DraftFiltersRequest,
+    ): DraftFiltersResponse
+
+    @POST("api/v1/drafts/{id}/vote")
+    suspend fun voteDraft(
+        @Path("id") draftId: String,
+        @Body body: VoteRequest,
+    ): VoteResponse
+
+    @POST("api/v1/drafts/{id}/lock")
+    suspend fun lockDraft(@Path("id") draftId: String): LockResponse
+
+    @GET("api/v1/quests/active")
+    suspend fun getActiveQuest(): QuestDto?
+
+    @POST("api/v1/quests/{id}/checkin")
+    suspend fun checkinQuest(
+        @Path("id") questId: String,
+        @Body body: CheckinRequest,
+    ): QuestDto
 }

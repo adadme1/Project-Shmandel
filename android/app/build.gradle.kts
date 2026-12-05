@@ -16,7 +16,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        val baseUrl = (project.findProperty("SHMANDEL_BASE_URL") as String?) ?: "http://10.0.2.2:8000/"
+        val baseUrl = (project.findProperty("SHMANDEL_BASE_URL") as String?) ?: "http://10.0.2.2:8088/"
         val authToken = (project.findProperty("SHMANDEL_AUTH_TOKEN") as String?)
             ?: (project.findProperty("USER_1_TOKEN") as String?)
             ?: System.getenv("USER_1_TOKEN")
@@ -77,6 +77,12 @@ dependencies {
 
     // FCM
     implementation("com.google.firebase:firebase-messaging-ktx:24.1.0")
+
+    // Location (one-shot FusedLocationProviderClient only; no GeofencingClient)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+
+    // MapLibre (Slice 3 CodexMapScreen)
+    implementation("org.maplibre.gl:android-sdk:11.5.1")
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

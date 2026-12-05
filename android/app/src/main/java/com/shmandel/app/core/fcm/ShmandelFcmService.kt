@@ -4,6 +4,7 @@ import androidx.glance.appwidget.updateAll
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.shmandel.app.ShmandelApp
+import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.network.parseIsoEpochMs
 import com.shmandel.app.widget.ShmandelWidget
@@ -76,6 +77,33 @@ class ShmandelFcmService : FirebaseMessagingService() {
                                 mySubmitted = true,
                                 expiresAtEpochMs = existing?.expiresAtEpochMs ?: System.currentTimeMillis(),
                                 crystallizedAtEpochMs = System.currentTimeMillis(),
+                            )
+                        )
+                        ShmandelWidget().updateAll(applicationContext)
+                    }
+                }
+
+                "DRAFT_PARTNER_LOCKED" -> {
+                    val draftId = data["draft_id"] ?: return@launch
+                    app.repository.setPartnerLockedPrompt(draftId, data["partner_name"])
+                    ShmandelWidget().updateAll(applicationContext)
+                }
+
+                "QUEST_MATCHED" -> {
+                    app.repository.clearPartnerLockedPrompt()
+                    val synced = runCatching { app.repository.syncActiveQuest() }.isSuccess
+                    if (!synced) {
+                        val questId = data["quest_id"] ?: return@launch
+                        val title = data["title"] ?: "New Quest"
+                        app.db.questDao().clearAll()
+                        app.db.questDao().upsert(
+                            QuestEntity(
+                                id = questId,
+                                title = title,
+                                status = "ACTIVE",
+                                fogOfWar = false,
+                                waypointsJson = "[]",
+                                currentStep = 0,
                             )
                         )
                         ShmandelWidget().updateAll(applicationContext)

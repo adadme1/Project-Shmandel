@@ -38,7 +38,9 @@ import coil.request.SuccessResult
 import coil.size.Precision
 import com.shmandel.app.MainActivity
 import com.shmandel.app.ShmandelApp
+import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
+import com.shmandel.app.core.network.parseWaypoints
 import com.shmandel.app.core.theme.ShmandelColors
 
 class ShmandelWidget : GlanceAppWidget() {
@@ -47,7 +49,17 @@ class ShmandelWidget : GlanceAppWidget() {
         val app = context.applicationContext as ShmandelApp
         val dao = app.db.relicDao()
         val pendingUnexposed = dao.getPendingUnexposed()
-        val latestCrystallized = if (pendingUnexposed == null) dao.getLatestCrystallized() else null
+        val activeQuest = if (pendingUnexposed == null) app.db.questDao().getActive() else null
+        val partnerLockedName = if (pendingUnexposed == null && activeQuest == null) {
+            app.repository.getPartnerLockedName()
+        } else {
+            null
+        }
+        val latestCrystallized = if (pendingUnexposed == null && activeQuest == null && partnerLockedName == null) {
+            dao.getLatestCrystallized()
+        } else {
+            null
+        }
 
         val u1Bitmap = latestCrystallized?.u1Thumb?.let { loadWidgetBitmap(app, app.repository.mediaUrl(it)) }
         val u2Bitmap = latestCrystallized?.u2Thumb?.let { loadWidgetBitmap(app, app.repository.mediaUrl(it)) }
@@ -55,6 +67,8 @@ class ShmandelWidget : GlanceAppWidget() {
         provideContent {
             when {
                 pendingUnexposed != null -> UnexposedPendingWidget(context, pendingUnexposed)
+                activeQuest != null -> ActiveQuestWidget(context, activeQuest)
+                partnerLockedName != null -> PartnerLockedWidget(context, partnerLockedName)
                 latestCrystallized != null -> LatestRelicWidget(context, latestCrystallized, u1Bitmap, u2Bitmap)
                 else -> EmptyWidget(context)
             }
@@ -111,6 +125,99 @@ private fun UnexposedPendingWidget(context: Context, relic: RelicEntity) {
         Spacer(modifier = GlanceModifier.height(4.dp))
         Text(
             text = "Tap to capture your frame & develop",
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                fontSize = 12.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ActiveQuestWidget(context: Context, quest: QuestEntity) {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_FORGE)
+    }
+    val waypoints = parseWaypoints(quest.waypointsJson)
+    val nextClue = waypoints.getOrNull(quest.currentStep)?.clue
+        ?.takeIf { it.isNotBlank() }
+        ?: "Tap to open active quest & check in"
+
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(ShmandelColors.Surface)
+            .cornerRadius(16.dp)
+            .clickable(actionStartActivity(intent))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "QUEST ACTIVE",
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.Accent),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(modifier = GlanceModifier.height(6.dp))
+        Text(
+            text = quest.title,
+            maxLines = 1,
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.OnBackground),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(modifier = GlanceModifier.height(4.dp))
+        Text(
+            text = nextClue,
+            maxLines = 2,
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                fontSize = 12.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun PartnerLockedWidget(context: Context, partnerName: String) {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_FORGE)
+    }
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(ShmandelColors.Surface)
+            .cornerRadius(16.dp)
+            .clickable(actionStartActivity(intent))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "FORGE · DRAFT",
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.Accent),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(modifier = GlanceModifier.height(6.dp))
+        Text(
+            text = "$partnerName locked in",
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.OnBackground),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(modifier = GlanceModifier.height(4.dp))
+        Text(
+            text = "Tap to finish voting & lock in",
             style = TextStyle(
                 color = ColorProvider(ShmandelColors.OnSurfaceMuted),
                 fontSize = 12.sp,

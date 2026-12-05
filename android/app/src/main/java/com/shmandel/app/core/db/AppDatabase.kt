@@ -6,12 +6,13 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [SpotEntity::class, RelicEntity::class],
-    version = 1,
+    entities = [SpotEntity::class, QuestEntity::class, RelicEntity::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun spotDao(): SpotDao
+    abstract fun questDao(): QuestDao
     abstract fun relicDao(): RelicDao
 
     companion object {

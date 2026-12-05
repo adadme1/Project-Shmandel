@@ -1,3 +1,5 @@
+import json
+import math
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -14,15 +16,38 @@ from app.auth import get_current_user, get_session
 from app.config import Settings, load_settings
 from app.db import build_engine, init_db
 from app.fcm import FcmSender
-from app.models import Relic, RelicStatus, Spot, User, utcnow
+from app.models import (
+    DraftSession,
+    DraftStatus,
+    Quest,
+    QuestStatus,
+    Relic,
+    RelicStatus,
+    Spot,
+    User,
+    Vote,
+    VoteType,
+    utcnow,
+)
 from app.schemas import (
+    CheckinRequest,
+    DraftDTO,
+    DraftFiltersRequest,
+    DraftFiltersResponse,
+    DraftStartRequest,
     FcmTokenRequest,
+    LockResponse,
     MeResponse,
+    QuestDTO,
     RelicDTO,
     RelicsResponse,
     SpotCreate,
     SpotDTO,
     SpotsResponse,
+    VoteRequest,
+    VoteResponse,
+    to_draft_dto,
+    to_quest_dto,
     to_relic_dto,
 )
 
@@ -65,6 +90,70 @@ def _partner_id(user_id: str) -> str:
     return "u2" if user_id == "u1" else "u1"
 
 
+def _haversine_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6_371_000.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lng2 - lng1)
+    a = math.sin(dphi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2.0) ** 2
+    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
+def _filter_candidates(spots: list[Spot], filters_json: str) -> list[Spot]:
+    try:
+        flt = json.loads(filters_json or "{}")
+    except json.JSONDecodeError:
+        flt = {}
+    if not flt:
+        return spots
+
+    max_budget = flt.get("max_budget")
+    max_radius_km = flt.get("max_radius_km")
+    origin_lat = flt.get("origin_lat")
+    origin_lng = flt.get("origin_lng")
+    env = flt.get("environment")
+    vibe = (flt.get("vibe") or "").strip().lower()
+
+    out: list[Spot] = []
+    for s in spots:
+        if max_budget is not None and s.budget > int(max_budget):
+            continue
+        if env and s.environment.value != env:
+            continue
+        if vibe and vibe not in s.vibe.lower():
+            continue
+        if max_radius_km is not None and origin_lat is not None and origin_lng is not None:
+            dist_km = _haversine_meters(float(origin_lat), float(origin_lng), s.lat, s.lng) / 1000.0
+            if dist_km > float(max_radius_km):
+                continue
+        out.append(s)
+    return out
+
+
+def _get_open_draft(session: Session) -> Optional[DraftSession]:
+    return session.exec(
+        select(DraftSession)
+        .where(or_(DraftSession.status == DraftStatus.DRAFTING, DraftSession.status == DraftStatus.LOCKED_ONE))
+        .order_by(DraftSession.created_at.desc())
+    ).first()
+
+
+def _draft_candidates_for_viewer(session: Session, draft: DraftSession, viewer_id: str) -> list[Spot]:
+    spots = list(session.exec(select(Spot).order_by(Spot.created_at.desc())).all())
+    raw = draft.filters_u1_json if viewer_id == "u1" else draft.filters_u2_json
+    return _filter_candidates(spots, raw)
+
+
+def _match_rank(v1: VoteType, v2: VoteType) -> int:
+    if v1 == VoteType.NO or v2 == VoteType.NO:
+        return 0
+    if v1 == VoteType.SUPER and v2 == VoteType.SUPER:
+        return 3
+    if v1 == VoteType.SUPER or v2 == VoteType.SUPER:
+        return 2
+    return 1
+
+
 router = APIRouter(prefix="/api/v1")
 
 
@@ -105,6 +194,254 @@ def create_spot(
     session.commit()
     session.refresh(spot)
     return SpotDTO.model_validate(spot)
+
+
+@router.post("/drafts/active", response_model=DraftDTO)
+def start_or_get_active_draft(
+    body: DraftStartRequest,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> DraftDTO:
+    draft = _get_open_draft(session)
+    if draft is None:
+        draft = DraftSession(fog_of_war=body.fog_of_war, status=DraftStatus.DRAFTING)
+        session.add(draft)
+        session.commit()
+        session.refresh(draft)
+    candidates = _draft_candidates_for_viewer(session, draft, user.id)
+    return to_draft_dto(draft, user.id, candidates)
+
+
+@router.get("/drafts/active", response_model=Optional[DraftDTO])
+def get_active_draft(
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> Optional[DraftDTO]:
+    draft = _get_open_draft(session)
+    if draft is None:
+        return None
+    candidates = _draft_candidates_for_viewer(session, draft, user.id)
+    return to_draft_dto(draft, user.id, candidates)
+
+
+@router.put("/drafts/{draft_id}/filters", response_model=DraftFiltersResponse)
+def update_draft_filters(
+    draft_id: str,
+    body: DraftFiltersRequest,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> DraftFiltersResponse:
+    draft = session.get(DraftSession, draft_id)
+    if draft is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found")
+    if draft.status not in (DraftStatus.DRAFTING, DraftStatus.LOCKED_ONE):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Draft is not active")
+
+    payload = json.dumps(body.model_dump(mode="json"))
+    if user.id == "u1":
+        draft.filters_u1_json = payload
+    else:
+        draft.filters_u2_json = payload
+    session.add(draft)
+    session.commit()
+    candidates = _draft_candidates_for_viewer(session, draft, user.id)
+    return DraftFiltersResponse(candidates=[SpotDTO.model_validate(s) for s in candidates])
+
+
+@router.post("/drafts/{draft_id}/vote", response_model=VoteResponse)
+def vote_draft_spot(
+    draft_id: str,
+    body: VoteRequest,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> VoteResponse:
+    draft = session.get(DraftSession, draft_id)
+    if draft is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found")
+    if draft.status not in (DraftStatus.DRAFTING, DraftStatus.LOCKED_ONE):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Draft is not active")
+    if session.get(Spot, body.spot_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Spot not found")
+
+    existing = session.exec(
+        select(Vote).where(
+            Vote.session_id == draft_id,
+            Vote.user_id == user.id,
+            Vote.spot_id == body.spot_id,
+        )
+    ).first()
+    if existing is None:
+        session.add(Vote(session_id=draft_id, user_id=user.id, spot_id=body.spot_id, vote=body.vote))
+    else:
+        existing.vote = body.vote
+        session.add(existing)
+    session.commit()
+    return VoteResponse(ok=True)
+
+
+@router.post("/drafts/{draft_id}/lock", response_model=LockResponse)
+def lock_draft(
+    draft_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> LockResponse:
+    draft = session.get(DraftSession, draft_id)
+    if draft is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found")
+    if draft.status == DraftStatus.MATCHED:
+        existing_quest = session.exec(select(Quest).where(Quest.session_id == draft.id)).first()
+        return LockResponse(
+            status=draft.status,
+            quest=to_quest_dto(existing_quest) if existing_quest is not None else None,
+        )
+    if draft.status == DraftStatus.CANCELLED:
+        return LockResponse(status=draft.status, quest=None)
+
+    if user.id == "u1":
+        draft.u1_locked = True
+    else:
+        draft.u2_locked = True
+
+    fcm: FcmSender = request.app.state.fcm
+    partner = session.get(User, _partner_id(user.id))
+
+    if not (draft.u1_locked and draft.u2_locked):
+        draft.status = DraftStatus.LOCKED_ONE
+        session.add(draft)
+        session.commit()
+        if partner is not None:
+            fcm.send_data(
+                partner.fcm_token,
+                {
+                    "type": "DRAFT_PARTNER_LOCKED",
+                    "draft_id": draft.id,
+                    "partner_name": user.name,
+                },
+            )
+        return LockResponse(status=draft.status, quest=None)
+
+    votes = list(session.exec(select(Vote).where(Vote.session_id == draft.id)).all())
+    u1_votes = {v.spot_id: v.vote for v in votes if v.user_id == "u1"}
+    u2_votes = {v.spot_id: v.vote for v in votes if v.user_id == "u2"}
+
+    best_spot_id: Optional[str] = None
+    best_rank = 0
+    for spot_id in sorted(set(u1_votes.keys()) & set(u2_votes.keys())):
+        rank = _match_rank(u1_votes[spot_id], u2_votes[spot_id])
+        if rank > best_rank:
+            best_rank = rank
+            best_spot_id = spot_id
+
+    if best_spot_id is None:
+        draft.status = DraftStatus.CANCELLED
+        session.add(draft)
+        session.commit()
+        return LockResponse(status=draft.status, quest=None)
+
+    spot = session.get(Spot, best_spot_id)
+    if spot is None:
+        draft.status = DraftStatus.CANCELLED
+        session.add(draft)
+        session.commit()
+        return LockResponse(status=draft.status, quest=None)
+
+    waypoints = [
+        {
+            "seq": 0,
+            "title": spot.title,
+            "clue": f"Find the {spot.vibe} {spot.category} ({spot.environment.value.lower()})",
+            "lat": spot.lat,
+            "lng": spot.lng,
+        }
+    ]
+    if draft.fog_of_war:
+        waypoints.append(
+            {
+                "seq": 1,
+                "title": f"{spot.title} — Final Reveal",
+                "clue": "Check in again once inside to complete the quest",
+                "lat": spot.lat,
+                "lng": spot.lng,
+            }
+        )
+
+    quest = Quest(
+        session_id=draft.id,
+        spot_id=spot.id,
+        title=spot.title,
+        status=QuestStatus.ACTIVE,
+        fog_of_war=draft.fog_of_war,
+        waypoints_json=json.dumps(waypoints),
+        current_step=0,
+    )
+    draft.matched_spot_id = spot.id
+    draft.status = DraftStatus.MATCHED
+    session.add(draft)
+    session.add(quest)
+    session.commit()
+    session.refresh(quest)
+
+    payload = {
+        "type": "QUEST_MATCHED",
+        "quest_id": quest.id,
+        "title": quest.title,
+    }
+    fcm.send_data(user.fcm_token, payload)
+    if partner is not None:
+        fcm.send_data(partner.fcm_token, payload)
+
+    return LockResponse(status=draft.status, quest=to_quest_dto(quest))
+
+
+@router.get("/quests/active", response_model=Optional[QuestDTO])
+def get_active_quest(
+    _: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> Optional[QuestDTO]:
+    quest = session.exec(
+        select(Quest).where(Quest.status == QuestStatus.ACTIVE).order_by(Quest.created_at.desc())
+    ).first()
+    if quest is None:
+        return None
+    return to_quest_dto(quest)
+
+
+@router.post("/quests/{quest_id}/checkin", response_model=QuestDTO)
+def checkin_quest(
+    quest_id: str,
+    body: CheckinRequest,
+    _: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> QuestDTO:
+    quest = session.get(Quest, quest_id)
+    if quest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quest not found")
+    if quest.status != QuestStatus.ACTIVE:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quest is not active")
+
+    waypoints = json.loads(quest.waypoints_json or "[]")
+    if not waypoints or quest.current_step >= len(waypoints):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No remaining waypoints")
+
+    target = waypoints[quest.current_step]
+    dist = _haversine_meters(body.lat, body.lng, float(target["lat"]), float(target["lng"]))
+    if dist >= 150.0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Check-in requires < 150m distance (currently {int(dist)}m)",
+        )
+
+    if quest.current_step + 1 < len(waypoints):
+        quest.current_step += 1
+    else:
+        quest.status = QuestStatus.COMPLETED
+        quest.completed_at = utcnow()
+
+    session.add(quest)
+    session.commit()
+    session.refresh(quest)
+    return to_quest_dto(quest)
 
 
 @router.get("/relics", response_model=RelicsResponse)
@@ -249,6 +586,25 @@ def create_app(settings: Settings | None = None, fcm_sender: FcmSender | None = 
     app.state.engine = engine
     app.state.fcm = sender
     app.include_router(router)
+
+    web_dir = Path(__file__).resolve().parent / "web"
+
+    @app.get("/", include_in_schema=False)
+    def pwa_index() -> FileResponse:
+        return FileResponse(web_dir / "index.html", media_type="text/html")
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def pwa_manifest() -> FileResponse:
+        return FileResponse(web_dir / "manifest.webmanifest", media_type="application/manifest+json")
+
+    @app.get("/sw.js", include_in_schema=False)
+    def pwa_sw() -> FileResponse:
+        return FileResponse(web_dir / "sw.js", media_type="application/javascript")
+
+    @app.get("/icon.svg", include_in_schema=False)
+    def pwa_icon() -> FileResponse:
+        return FileResponse(web_dir / "icon.svg", media_type="image/svg+xml")
+
     return app
 
 

@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0E0F12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Shmandel" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <title>Shmandel</title>
+  <style>
+    :root {
+      --bg: #0E0F12;
+      --surface: #17191F;
+      --surface-2: #22252E;
+      --text: #F2F3F5;
+      --muted: #9AA0AE;
+      --outline: #2E323D;
+      --accent: #E07A5F;
+      --on-accent: #120C0A;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      min-height: 100dvh;
+    }
+    .app {
+      max-width: 520px; margin: 0 auto;
+      padding: calc(var(--safe-top) + 14px) 16px calc(var(--safe-bottom) + 84px);
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+    .user-pill {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: var(--muted);
+    }
+    .icon-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--outline);
+      border-radius: 10px; padding: 7px 11px; font-size: 13px; cursor: pointer;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--outline);
+      border-radius: 16px; padding: 14px; margin-bottom: 12px;
+    }
+    .card.highlight { border-color: var(--accent); }
+    .btn {
+      width: 100%; background: var(--accent); color: var(--on-accent);
+      border: none; border-radius: 12px; padding: 13px 16px;
+      font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .btn-secondary {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--outline);
+    }
+    .row { display: flex; gap: 10px; align-items: center; }
+    input[type="text"], input[type="password"] {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--outline); border-radius: 12px;
+      padding: 12px 14px; font-size: 15px; outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .badge {
+      display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+      text-transform: uppercase; padding: 4px 8px; border-radius: 999px;
+      background: var(--surface-2); color: var(--accent); border: 1px solid var(--outline);
+    }
+    .preview-img {
+      width: 100%; max-height: 280px; object-fit: cover;
+      border-radius: 12px; margin: 10px 0; display: block; background: var(--surface-2);
+    }
+    .dual-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
+    }
+    .frame {
+      background: var(--surface-2); border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--outline);
+    }
+    .frame img {
+      width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block;
+    }
+    .frame .cap {
+      padding: 7px 9px; font-size: 12px; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .locked-box {
+      aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center;
+      text-align: center; padding: 12px; color: var(--muted); font-size: 13px;
+      background: repeating-linear-gradient(45deg, #17191F, #17191F 10px, #1D2028 10px, #1D2028 20px);
+    }
+    nav.tabs {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      background: rgba(14, 15, 18, 0.94); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--outline);
+      padding: 8px 16px calc(var(--safe-bottom) + 8px);
+      display: flex; justify-content: center; gap: 12px;
+    }
+    nav.tabs button {
+      flex: 1; max-width: 240px; padding: 11px; border-radius: 12px;
+      border: 1px solid var(--outline); background: var(--surface);
+      color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    nav.tabs button.active {
+      background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px; z-index: 50;
+    }
+    .modal {
+      width: 100%; max-width: 500px; max-height: 90dvh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--outline);
+      border-radius: 18px; padding: 16px;
+    }
+    .modal img { width: 100%; border-radius: 12px; display: block; margin-bottom: 6px; }
+    .err { color: #ff7b7b; font-size: 13px; margin-top: 8px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Shmandel</h1>
+      <div id="userBar" class="user-pill hidden">
+        <span id="userName"></span>
+        <button class="icon-btn" id="refreshBtn" title="Refresh">↻</button>
+        <button class="icon-btn" id="logoutBtn">Token</button>
+      </div>
+    </header>
+
+    <section id="authView" class="card hidden">
+      <p style="margin-top:0;font-weight:600;">Enter your Bearer token</p>
+      <p class="muted" style="margin-top:4px;">Use your private token (e.g. <code>dev-token-u2</code>). Saved locally on this device.</p>
+      <input id="tokenInput" type="password" placeholder="Bearer token" autocomplete="off" />
+      <div style="height:10px;"></div>
+      <button id="loginBtn" class="btn">Connect</button>
+      <div id="authErr" class="err hidden"></div>
+    </section>
+
+    <main id="mainView" class="hidden">
+      <section id="darkroomTab">
+        <div id="developingList"></div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <strong id="composerTitle">Snap a new Relic</strong>
+            <button id="clearReplyBtn" class="icon-btn hidden">Cancel reply</button>
+          </div>
+          <div class="row">
+            <button id="cameraBtn" class="btn" type="button">Take Photo</button>
+            <button id="libraryBtn" class="btn btn-secondary" type="button">Library</button>
+          </div>
+          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          <input id="libraryInput" type="file" accept="image/*" class="hidden" />
+          <img id="previewImg" class="preview-img hidden" alt="Preview" />
+          <div style="height:10px;"></div>
+          <input id="captionInput" type="text" placeholder="Add a caption..." maxlength="180" />
+          <div style="height:10px;"></div>
+          <button id="uploadBtn" class="btn" disabled>Upload</button>
+          <div id="uploadErr" class="err hidden"></div>
+        </div>
+      </section>
+
+      <section id="codexTab" class="hidden">
+        <div id="codexList"></div>
+      </section>
+    </main>
+  </div>
+
+  <nav id="tabBar" class="tabs hidden">
+    <button id="tabDarkroom" class="active">Darkroom</button>
+    <button id="tabCodex">Codex</button>
+  </nav>
+
+  <div id="detailModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+        <strong>Crystallized Relic</strong>
+        <button id="closeModalBtn" class="icon-btn">Close</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    const state = {
+      token: localStorage.getItem("shmandel_token") || "",
+      me: null,
+      relics: [],
+      tab: "darkroom",
+      replyRelicId: null,
+      selectedBlob: null,
+      mediaCache: new Map(),
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, opts = {}) {
+      const headers = new Headers(opts.headers || {});
+      if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
+      const res = await fetch(`/api/v1${path}`, { ...opts, headers });
+      if (res.status === 401) throw new Error("Unauthorized — check token");
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(txt || `HTTP ${res.status}`);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    async function loadAuthedImg(imgEl, filename) {
+      if (!filename) return;
+      if (state.mediaCache.has(filename)) {
+        imgEl.src = state.mediaCache.get(filename);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/v1/media/${encodeURIComponent(filename)}`, {
+          headers: { Authorization: `Bearer ${state.token}` },
+        });
+        if (!res.ok) return;
+        const url = URL.createObjectURL(await res.blob());
+        state.mediaCache.set(filename, url);
+        imgEl.src = url;
+      } catch {}
+    }
+
+    function fileToJpegBlob(file, maxDim = 1600) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const objUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          let { width, height } = img;
+          const scale = Math.min(1, maxDim / Math.max(width, height));
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (b) => (b ? resolve(b) : reject(new Error("Image encode failed"))),
+            "image/jpeg",
+            0.88
+          );
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(file);
+        };
+        img.src = objUrl;
+      });
+    }
+
+    function setReplyRelic(relicId) {
+      state.replyRelicId = relicId;
+      $("composerTitle").textContent = relicId ? "Develop partner's Relic" : "Snap a new Relic";
+      $("clearReplyBtn").classList.toggle("hidden", !relicId);
+    }
+
+    function render() {
+      const authed = Boolean(state.me);
+      $("authView").classList.toggle("hidden", authed);
+      $("mainView").classList.toggle("hidden", !authed);
+      $("userBar").classList.toggle("hidden", !authed);
+      $("tabBar").classList.toggle("hidden", !authed);
+      if (!authed) return;
+
+      $("userName").textContent = `${state.me.name} (${state.me.id})`;
+      $("darkroomTab").classList.toggle("hidden", state.tab !== "darkroom");
+      $("codexTab").classList.toggle("hidden", state.tab !== "codex");
+      $("tabDarkroom").classList.toggle("active", state.tab === "darkroom");
+      $("tabCodex").classList.toggle("active", state.tab === "codex");
+
+      const developing = state.relics.filter((r) => r.status === "DEVELOPING");
+      const crystallized = state.relics.filter((r) => r.status === "CRYSTALLIZED");
+
+      const devEl = $("developingList");
+      devEl.innerHTML = "";
+      for (const r of developing) {
+        const myIsU1 = state.me.id === "u1";
+        const myThumb = myIsU1 ? r.u1_thumb : r.u2_thumb;
+        const myCap = myIsU1 ? r.u1_caption : r.u2_caption;
+        const needsMyReply = r.partner_submitted && !myThumb;
+
+        const card = document.createElement("div");
+        card.className = `card${needsMyReply ? " highlight" : ""}`;
+        if (needsMyReply) {
+          card.innerHTML = `
+            <span class="badge">Unexposed</span>
+            <p style="margin:8px 0 4px;font-weight:600;">Partner snapped a moment</p>
+            <p class="muted" style="margin:0 0 12px;">Upload your photo to crystallize and reveal both.</p>
+            <button class="btn">Develop &amp; Reveal</button>
+          `;
+          card.querySelector("button").onclick = () => {
+            setReplyRelic(r.id);
+            $("cameraInput").click();
+          };
+        } else {
+          card.innerHTML = `
+            <span class="badge">Developing</span>
+            <p class="muted" style="margin:8px 0 0;">Waiting for partner to upload their counterpart.</p>
+            <div class="dual-grid">
+              <div class="frame">
+                <img alt="Yours" />
+                <div class="cap"></div>
+              </div>
+              <div class="frame">
+                <div class="locked-box">Waiting for partner…</div>
+              </div>
+            </div>
+          `;
+          card.querySelector(".cap").textContent = myCap || "Your shot";
+          loadAuthedImg(card.querySelector("img"), myThumb);
+        }
+        devEl.appendChild(card);
+      }
+
+      const codexEl = $("codexList");
+      codexEl.innerHTML = "";
+      if (!crystallized.length) {
+        codexEl.innerHTML = `<div class="card"><p class="muted" style="margin:0;">No crystallized relics yet.</p></div>`;
+      } else {
+        for (const r of crystallized) {
+          const card = document.createElement("div");
+          card.className = "card";
+          card.style.cursor = "pointer";
+          const dt = r.crystallized_at ? new Date(r.crystallized_at).toLocaleString() : "";
+          card.innerHTML = `
+            <div class="row" style="justify-content:space-between;">
+              <span class="badge">Crystallized</span>
+              <span class="muted">${dt}</span>
+            </div>
+            <div class="dual-grid">
+              <div class="frame"><img data-slot="u1" alt="u1" /><div class="cap" data-cap="u1"></div></div>
+              <div class="frame"><img data-slot="u2" alt="u2" /><div class="cap" data-cap="u2"></div></div>
+            </div>
+          `;
+          card.querySelector('[data-cap="u1"]').textContent = r.u1_caption || "u1";
+          card.querySelector('[data-cap="u2"]').textContent = r.u2_caption || "u2";
+          loadAuthedImg(card.querySelector('[data-slot="u1"]'), r.u1_thumb || r.u1_photo);
+          loadAuthedImg(card.querySelector('[data-slot="u2"]'), r.u2_thumb || r.u2_photo);
+          card.onclick = () => openDetail(r);
+          codexEl.appendChild(card);
+        }
+      }
+    }
+
+    function openDetail(r) {
+      const body = $("modalBody");
+      body.innerHTML = `
+        <img data-full="u1" alt="u1" />
+        <p class="muted" style="margin:0 0 14px;" data-cap="u1"></p>
+        <img data-full="u2" alt="u2" />
+        <p class="muted" style="margin:0;" data-cap="u2"></p>
+      `;
+      body.querySelector('[data-cap="u1"]').textContent = r.u1_caption || "User 1";
+      body.querySelector('[data-cap="u2"]').textContent = r.u2_caption || "User 2";
+      loadAuthedImg(body.querySelector('[data-full="u1"]'), r.u1_photo);
+      loadAuthedImg(body.querySelector('[data-full="u2"]'), r.u2_photo);
+      $("detailModal").classList.remove("hidden");
+    }
+
+    async function sync() {
+      const data = await api("/relics");
+      state.relics = data.items || [];
+      render();
+    }
+
+    async function connect(token) {
+      state.token = token.trim();
+      $("authErr").classList.add("hidden");
+      try {
+        state.me = await api("/me");
+        localStorage.setItem("shmandel_token", state.token);
+        await sync();
+      } catch (e) {
+        state.me = null;
+        $("authErr").textContent = e.message;
+        $("authErr").classList.remove("hidden");
+        render();
+      }
+    }
+
+    async function handleFileSelect(file) {
+      if (!file) return;
+      $("uploadErr").classList.add("hidden");
+      state.selectedBlob = await fileToJpegBlob(file);
+      const preview = $("previewImg");
+      preview.src = URL.createObjectURL(state.selectedBlob);
+      preview.classList.remove("hidden");
+      $("uploadBtn").disabled = false;
+    }
+
+    $("loginBtn").onclick = () => connect($("tokenInput").value);
+    $("tokenInput").onkeydown = (e) => { if (e.key === "Enter") connect($("tokenInput").value); };
+    $("logoutBtn").onclick = () => {
+      localStorage.removeItem("shmandel_token");
+      state.token = "";
+      state.me = null;
+      state.relics = [];
+      state.mediaCache.clear();
+      $("tokenInput").value = "";
+      render();
+    };
+    $("refreshBtn").onclick = () => sync().catch(() => {});
+    $("tabDarkroom").onclick = () => { state.tab = "darkroom"; render(); };
+    $("tabCodex").onclick = () => { state.tab = "codex"; render(); };
+    $("closeModalBtn").onclick = () => $("detailModal").classList.add("hidden");
+    $("detailModal").onclick = (e) => { if (e.target === $("detailModal")) $("detailModal").classList.add("hidden"); };
+    $("cameraBtn").onclick = () => $("cameraInput").click();
+    $("libraryBtn").onclick = () => $("libraryInput").click();
+    $("clearReplyBtn").onclick = () => setReplyRelic(null);
+    $("cameraInput").onchange = (e) => handleFileSelect(e.target.files[0]);
+    $("libraryInput").onchange = (e) => handleFileSelect(e.target.files[0]);
+
+    $("uploadBtn").onclick = async () => {
+      if (!state.selectedBlob) return;
+      const btn = $("uploadBtn");
+      btn.disabled = true;
+      btn.textContent = "Uploading…";
+      $("uploadErr").classList.add("hidden");
+      try {
+        const fd = new FormData();
+        fd.append("file", state.selectedBlob, "photo.jpg");
+        fd.append("caption", $("captionInput").value.trim());
+        if (state.replyRelicId) fd.append("relic_id", state.replyRelicId);
+        await api("/relics/upload", { method: "POST", body: fd });
+        state.selectedBlob = null;
+        $("previewImg").classList.add("hidden");
+        $("captionInput").value = "";
+        $("cameraInput").value = "";
+        $("libraryInput").value = "";
+        setReplyRelic(null);
+        await sync();
+      } catch (e) {
+        $("uploadErr").textContent = e.message;
+        $("uploadErr").classList.remove("hidden");
+      } finally {
+        btn.textContent = "Upload";
+        btn.disabled = !state.selectedBlob;
+      }
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.me) sync().catch(() => {});
+    });
+
+    if (state.token) {
+      connect(state.token);
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>

@@ -1,9 +1,20 @@
+import json
 from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from app.models import EnvironmentType, Relic, RelicStatus
+from app.models import (
+    DraftSession,
+    DraftStatus,
+    EnvironmentType,
+    Quest,
+    QuestStatus,
+    Relic,
+    RelicStatus,
+    Spot,
+    VoteType,
+)
 
 
 class MeResponse(BaseModel):
@@ -91,4 +102,118 @@ def to_relic_dto(relic: Relic, viewer_id: str) -> RelicDTO:
         crystallized_at=relic.crystallized_at,
         created_at=relic.created_at,
         partner_submitted=partner_submitted,
+    )
+
+
+class DraftStartRequest(BaseModel):
+    fog_of_war: bool = False
+
+
+class DraftFiltersRequest(BaseModel):
+    max_budget: int = Field(ge=1, le=4)
+    max_radius_km: float = Field(gt=0)
+    origin_lat: float
+    origin_lng: float
+    environment: Optional[EnvironmentType] = None
+    vibe: Optional[str] = None
+
+
+class DraftFiltersResponse(BaseModel):
+    candidates: list[SpotDTO]
+
+
+class VoteRequest(BaseModel):
+    spot_id: str
+    vote: VoteType
+
+
+class VoteResponse(BaseModel):
+    ok: bool = True
+
+
+class WaypointDTO(BaseModel):
+    seq: int
+    title: str
+    clue: str
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+
+class QuestDTO(BaseModel):
+    id: str
+    session_id: Optional[str] = None
+    spot_id: str
+    title: str
+    status: QuestStatus
+    fog_of_war: bool
+    waypoints: list[WaypointDTO]
+    current_step: int
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+class DraftDTO(BaseModel):
+    id: str
+    status: DraftStatus
+    fog_of_war: bool
+    my_locked: bool
+    partner_locked: bool
+    candidates: list[SpotDTO]
+    matched_quest_id: Optional[str] = None
+
+
+class LockResponse(BaseModel):
+    status: DraftStatus
+    quest: Optional[QuestDTO] = None
+
+
+class CheckinRequest(BaseModel):
+    lat: float
+    lng: float
+
+
+def to_quest_dto(quest: Quest) -> QuestDTO:
+    raw_waypoints = json.loads(quest.waypoints_json or "[]")
+    waypoints: list[WaypointDTO] = []
+    for wp in raw_waypoints:
+        seq = int(wp["seq"])
+        hide = quest.fog_of_war and quest.status == QuestStatus.ACTIVE and seq > quest.current_step
+        waypoints.append(
+            WaypointDTO(
+                seq=seq,
+                title="???" if hide else str(wp["title"]),
+                clue=str(wp.get("clue", "")),
+                lat=None if hide else wp.get("lat"),
+                lng=None if hide else wp.get("lng"),
+            )
+        )
+    return QuestDTO(
+        id=quest.id,
+        session_id=quest.session_id,
+        spot_id=quest.spot_id,
+        title=quest.title,
+        status=quest.status,
+        fog_of_war=quest.fog_of_war,
+        waypoints=waypoints,
+        current_step=quest.current_step,
+        created_at=quest.created_at,
+        completed_at=quest.completed_at,
+    )
+
+
+def to_draft_dto(
+    draft: DraftSession,
+    viewer_id: str,
+    candidates: list[Spot],
+    matched_quest_id: Optional[str] = None,
+) -> DraftDTO:
+    is_u1 = viewer_id == "u1"
+    return DraftDTO(
+        id=draft.id,
+        status=draft.status,
+        fog_of_war=draft.fog_of_war,
+        my_locked=draft.u1_locked if is_u1 else draft.u2_locked,
+        partner_locked=draft.u2_locked if is_u1 else draft.u1_locked,
+        candidates=[SpotDTO.model_validate(s) for s in candidates],
+        matched_quest_id=matched_quest_id,
     )

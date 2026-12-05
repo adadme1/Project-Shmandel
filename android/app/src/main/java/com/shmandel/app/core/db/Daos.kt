@@ -16,6 +16,21 @@ interface SpotDao {
 }
 
 @Dao
+interface QuestDao {
+    @Query("SELECT * FROM quests WHERE status = 'ACTIVE' LIMIT 1")
+    fun observeActive(): Flow<QuestEntity?>
+
+    @Query("SELECT * FROM quests WHERE status = 'ACTIVE' LIMIT 1")
+    suspend fun getActive(): QuestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: QuestEntity)
+
+    @Query("DELETE FROM quests")
+    suspend fun clearAll()
+}
+
+@Dao
 interface RelicDao {
     @Query("SELECT * FROM relics ORDER BY COALESCE(crystallizedAtEpochMs, expiresAtEpochMs) DESC")
     fun observeAll(): Flow<List<RelicEntity>>

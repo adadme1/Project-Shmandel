@@ -198,3 +198,12 @@ def test_fcm_dry_run_logs_without_credentials(tmp_path: Path, caplog):
 
     assert any("FCM dry-run payload" in rec.message and "RELIC_UNEXPOSED" in rec.message for rec in caplog.records)
     assert any("FCM dry-run payload" in rec.message and "RELIC_CRYSTALLIZED" in rec.message for rec in caplog.records)
+
+
+def test_pwa_shell_served(ctx):
+    client, _, _ = ctx
+    assert client.get("/").status_code == 200
+    assert "Shmandel" in client.get("/").text
+    assert client.get("/manifest.webmanifest").status_code == 200
+    assert client.get("/sw.js").status_code == 200
+    assert client.get("/icon.svg").status_code == 200

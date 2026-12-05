@@ -20,9 +20,9 @@ def load_settings() -> Settings:
         database_url=os.getenv("DATABASE_URL", "sqlite:///./shmandel.db"),
         media_dir=Path(os.getenv("MEDIA_DIR", "./media")),
         u1_name=os.getenv("U1_NAME", "User 1"),
-        u1_token=os.getenv("U1_TOKEN", "dev-token-u1"),
+        u1_token=os.getenv("U1_TOKEN") or os.getenv("USER_1_TOKEN") or "dev-token-u1",
         u2_name=os.getenv("U2_NAME", "User 2"),
-        u2_token=os.getenv("U2_TOKEN", "dev-token-u2"),
+        u2_token=os.getenv("U2_TOKEN") or os.getenv("USER_2_TOKEN") or "dev-token-u2",
         fcm_project_id=os.getenv("FCM_PROJECT_ID") or None,
         fcm_service_account_file=os.getenv("FCM_SERVICE_ACCOUNT_FILE") or None,
     )

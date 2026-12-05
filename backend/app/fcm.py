@@ -1,8 +1,8 @@
 import logging
+from pathlib import Path
 from typing import Mapping
 
 import httpx
-from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import service_account
 
 from app.config import Settings
@@ -16,14 +16,16 @@ class FcmSender:
         self._project_id = settings.fcm_project_id
         self._credentials = None
         if self._project_id and settings.fcm_service_account_file:
-            self._credentials = service_account.Credentials.from_service_account_file(
-                settings.fcm_service_account_file,
-                scopes=[FCM_SCOPE],
-            )
+            sa_path = Path(settings.fcm_service_account_file)
+            if sa_path.is_file():
+                self._credentials = service_account.Credentials.from_service_account_file(
+                    str(sa_path),
+                    scopes=[FCM_SCOPE],
+                )
+            else:
+                logger.warning("FCM service account file not found (%s); running in dry-run mode", sa_path)
 
     def send_data(self, fcm_token: str | None, data: Mapping[str, str | None]) -> bool:
-        if not fcm_token or not self._project_id or self._credentials is None:
-            return False
         payload = {
             "message": {
                 "token": fcm_token,
@@ -31,7 +33,14 @@ class FcmSender:
                 "android": {"priority": "high"},
             }
         }
+        if not self._project_id or self._credentials is None:
+            logger.info("FCM dry-run payload: %s", payload)
+            return False
+        if not fcm_token:
+            return False
         try:
+            from google.auth.transport.requests import Request as GoogleAuthRequest
+
             self._credentials.refresh(GoogleAuthRequest())
             url = f"https://fcm.googleapis.com/v1/projects/{self._project_id}/messages:send"
             resp = httpx.post(

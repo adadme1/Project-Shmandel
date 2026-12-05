@@ -17,8 +17,12 @@ android {
         versionName = "0.1.0"
 
         val baseUrl = (project.findProperty("SHMANDEL_BASE_URL") as String?) ?: "http://10.0.2.2:8000/"
-        val authToken = (project.findProperty("SHMANDEL_AUTH_TOKEN") as String?) ?: "dev-token-u1"
+        val authToken = (project.findProperty("SHMANDEL_AUTH_TOKEN") as String?)
+            ?: (project.findProperty("USER_1_TOKEN") as String?)
+            ?: System.getenv("USER_1_TOKEN")
+            ?: "dev-token-u1"
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
+        buildConfigField("String", "API_BASE_URL", "\"$baseUrl\"")
         buildConfigField("String", "AUTH_TOKEN", "\"$authToken\"")
     }
 

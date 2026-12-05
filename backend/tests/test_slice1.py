@@ -150,3 +150,51 @@ def test_relic_double_blind_423_and_crystallize(ctx):
 
     # u2 can now fetch u1's media
     assert client.get(f"/api/v1/media/{relic['u1_photo']}", headers=_auth("tok-u2")).status_code == 200
+
+    # Codex fetch returns the crystallized Relic with both sides visible
+    codex = client.get("/api/v1/relics", headers=_auth("tok-u1")).json()["items"]
+    assert len(codex) == 1
+    assert codex[0]["id"] == relic["id"]
+    assert codex[0]["status"] == "CRYSTALLIZED"
+    assert codex[0]["u1_photo"] == relic["u1_photo"]
+    assert codex[0]["u2_photo"] == cryst["u2_photo"]
+    assert codex[0]["u2_caption"] == "My view"
+
+
+def test_fcm_dry_run_logs_without_credentials(tmp_path: Path, caplog):
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'dryrun.db'}",
+        media_dir=tmp_path / "media",
+        u1_name="Alice",
+        u1_token="tok-u1",
+        u2_name="Bob",
+        u2_token="tok-u2",
+        fcm_project_id=None,
+        fcm_service_account_file=None,
+    )
+    app = create_app(settings=settings)
+    with caplog.at_level("INFO", logger="app.fcm"):
+        with TestClient(app) as client:
+            client.post("/api/v1/fcm-token", json={"fcm_token": "fcm-u1"}, headers=_auth("tok-u1"))
+            client.post("/api/v1/fcm-token", json={"fcm_token": "fcm-u2"}, headers=_auth("tok-u2"))
+
+            r1 = client.post(
+                "/api/v1/relics/upload",
+                data={"caption": "First"},
+                files={"file": ("a.jpg", _make_jpeg(), "image/jpeg")},
+                headers=_auth("tok-u1"),
+            )
+            assert r1.status_code == 201
+            relic_id = r1.json()["id"]
+
+            r2 = client.post(
+                "/api/v1/relics/upload",
+                data={"relic_id": relic_id, "caption": "Second"},
+                files={"file": ("b.jpg", _make_jpeg(), "image/jpeg")},
+                headers=_auth("tok-u2"),
+            )
+            assert r2.status_code == 201
+            assert r2.json()["status"] == "CRYSTALLIZED"
+
+    assert any("FCM dry-run payload" in rec.message and "RELIC_UNEXPOSED" in rec.message for rec in caplog.records)
+    assert any("FCM dry-run payload" in rec.message and "RELIC_CRYSTALLIZED" in rec.message for rec in caplog.records)

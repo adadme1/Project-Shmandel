@@ -1,0 +1,21 @@
+package com.shmandel.app.core.db
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "relics")
+data class RelicEntity(
+    @PrimaryKey val id: String,
+    val questId: String?,
+    val status: String,
+    val u1Thumb: String?,
+    val u1Caption: String?,
+    val u2Thumb: String?,
+    val u2Caption: String?,
+    val lat: Double?,
+    val lng: Double?,
+    val partnerSubmitted: Boolean,
+    val mySubmitted: Boolean,
+    val expiresAtEpochMs: Long,
+    val crystallizedAtEpochMs: Long?,
+)

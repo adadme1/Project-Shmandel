@@ -1,0 +1,43 @@
+package com.shmandel.app.core.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SpotDao {
+    @Query("SELECT * FROM spots ORDER BY title ASC")
+    fun observeAll(): Flow<List<SpotEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<SpotEntity>)
+}
+
+@Dao
+interface RelicDao {
+    @Query("SELECT * FROM relics ORDER BY COALESCE(crystallizedAtEpochMs, expiresAtEpochMs) DESC")
+    fun observeAll(): Flow<List<RelicEntity>>
+
+    @Query("SELECT * FROM relics WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): RelicEntity?
+
+    @Query(
+        "SELECT * FROM relics WHERE status = 'DEVELOPING' AND partnerSubmitted = 1 AND mySubmitted = 0 " +
+            "ORDER BY expiresAtEpochMs ASC LIMIT 1"
+    )
+    suspend fun getPendingUnexposed(): RelicEntity?
+
+    @Query(
+        "SELECT * FROM relics WHERE status = 'CRYSTALLIZED' " +
+            "ORDER BY COALESCE(crystallizedAtEpochMs, expiresAtEpochMs) DESC LIMIT 1"
+    )
+    suspend fun getLatestCrystallized(): RelicEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: RelicEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<RelicEntity>)
+}

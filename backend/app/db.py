@@ -1,0 +1,33 @@
+from collections.abc import Generator
+
+from sqlalchemy import Engine
+from sqlmodel import Session, SQLModel, create_engine
+
+from app.config import Settings
+from app.models import User
+
+
+def build_engine(database_url: str) -> Engine:
+    connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
+    return create_engine(database_url, connect_args=connect_args)
+
+
+def init_db(engine: Engine, settings: Settings) -> None:
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        for uid, name, token in (
+            ("u1", settings.u1_name, settings.u1_token),
+            ("u2", settings.u2_name, settings.u2_token),
+        ):
+            user = session.get(User, uid)
+            if user is None:
+                session.add(User(id=uid, name=name, token=token))
+            else:
+                user.name = name
+                user.token = token
+        session.commit()
+
+
+def session_generator(engine: Engine) -> Generator[Session, None, None]:
+    with Session(engine) as session:
+        yield session

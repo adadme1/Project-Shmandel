@@ -27,11 +27,12 @@ final class ApiClient {
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    init(baseURL: String, token: String) {
+    init(baseURL: String, token: String, timeout: TimeInterval = 20) {
         self.baseURL = baseURL
         self.token = token
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = timeout
         self.session = URLSession(configuration: config)
     }
 

@@ -13,7 +13,7 @@ enum WidgetSyncRunner {
             overrideBaseURL: overrideBaseURL,
             overrideToken: overrideToken
         )
-        let api = ApiClient(baseURL: creds.baseURL, token: creds.token)
+        let api = ApiClient(baseURL: creds.baseURL, token: creds.token, timeout: 6)
         do {
             async let meReq = api.me()
             async let relicsReq = api.getRelics()

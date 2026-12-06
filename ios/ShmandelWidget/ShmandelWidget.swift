@@ -131,7 +131,7 @@ enum ShmandelWidgetLoader {
             overrideBaseURL: overrideBaseURL,
             overrideToken: overrideToken
         )
-        let api = ApiClient(baseURL: creds.baseURL, token: creds.token)
+        let api = ApiClient(baseURL: creds.baseURL, token: creds.token, timeout: 6)
 
         do {
             async let meReq = api.me()
@@ -160,6 +160,7 @@ enum ShmandelWidgetLoader {
             await WidgetSnapshotStore.syncRelicThumbs(
                 relics: snapshot.recentRelics,
                 priorityRelicId: priorityRelicId,
+                maxRelics: 1,
                 api: api
             )
             await NotificationManager.shared.processUpdate(
@@ -485,31 +486,6 @@ struct ViewfinderCard: View {
                     .stroke(Color.white.opacity(0.14), lineWidth: 0.75)
             }
 
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                let pad: CGFloat = 7
-                let len: CGFloat = 8
-                Path { path in
-                    path.move(to: CGPoint(x: pad, y: pad + len))
-                    path.addLine(to: CGPoint(x: pad, y: pad))
-                    path.addLine(to: CGPoint(x: pad + len, y: pad))
-
-                    path.move(to: CGPoint(x: w - pad - len, y: pad))
-                    path.addLine(to: CGPoint(x: w - pad, y: pad))
-                    path.addLine(to: CGPoint(x: w - pad, y: pad + len))
-
-                    path.move(to: CGPoint(x: pad, y: h - pad - len))
-                    path.addLine(to: CGPoint(x: pad, y: h - pad))
-                    path.addLine(to: CGPoint(x: pad + len, y: h - pad))
-
-                    path.move(to: CGPoint(x: w - pad - len, y: h - pad))
-                    path.addLine(to: CGPoint(x: w - pad, y: h - pad))
-                    path.addLine(to: CGPoint(x: w - pad, y: h - pad - len))
-                }
-                .stroke(ShmandelColors.accent.opacity(0.65), lineWidth: 1.2)
-            }
-
             VStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .semibold))
@@ -521,6 +497,22 @@ struct ViewfinderCard: View {
             }
             .padding(6)
         }
+        .overlay(alignment: .topLeading) { cornerMark(.topLeading).padding(7) }
+        .overlay(alignment: .topTrailing) { cornerMark(.topTrailing).padding(7) }
+        .overlay(alignment: .bottomLeading) { cornerMark(.bottomLeading).padding(7) }
+        .overlay(alignment: .bottomTrailing) { cornerMark(.bottomTrailing).padding(7) }
+    }
+
+    private func cornerMark(_ alignment: Alignment) -> some View {
+        ZStack(alignment: alignment) {
+            Rectangle()
+                .fill(ShmandelColors.accent.opacity(0.70))
+                .frame(width: 8, height: 1.3)
+            Rectangle()
+                .fill(ShmandelColors.accent.opacity(0.70))
+                .frame(width: 1.3, height: 8)
+        }
+        .frame(width: 8, height: 8, alignment: alignment)
     }
 }
 

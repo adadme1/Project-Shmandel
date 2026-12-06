@@ -77,7 +77,14 @@ enum ShmandelShared {
         guard let groups = provisioningEntitlements["keychain-access-groups"] as? [String] else {
             return nil
         }
-        return groups.first { !$0.isEmpty && !$0.hasSuffix("*") }
+        if let exact = groups.first(where: { !$0.isEmpty && !$0.hasSuffix("*") }) {
+            return exact
+        }
+        if let wildcard = groups.first(where: { $0.hasSuffix(".*") }) {
+            let prefix = String(wildcard.dropLast(2))
+            return prefix.isEmpty ? nil : "\(prefix).com.shmandel.shared"
+        }
+        return nil
     }
 
     static var defaults: UserDefaults {
@@ -92,10 +99,13 @@ enum ShmandelShared {
     }
 
     static var appGroupStatusLabel: String {
-        if let id = resolvedAppGroupId {
-            return "Shared (\(id))"
+        if resolvedAppGroupId != nil {
+            return "Shared App Group"
         }
-        return "Standalone (Free Sideload)"
+        if keychainAccessGroup != nil {
+            return "Shared Keychain"
+        }
+        return "Standalone (Edit Widget)"
     }
 
     // MARK: - Keychain Bridge
@@ -455,36 +465,38 @@ struct WidgetSnapshot: Codable, Equatable {
     let u2ThumbFilename: String?
     let updatedAt: Date
 
-    static let empty = WidgetSnapshot(
-        state: .empty,
-        relicId: nil,
-        expiresAt: nil,
-        waitingPartnerRelicCount: 0,
-        questId: nil,
-        questTitle: nil,
-        questClue: nil,
-        questFogOfWar: false,
-        questCurrentStep: 0,
-        questTotalSteps: 1,
-        questUnlockedWaypoints: [],
-        draftId: nil,
-        draftStatus: nil,
-        draftFogOfWar: false,
-        draftPartnerLocked: false,
-        draftMyLocked: false,
-        draftCandidates: [],
-        recentRelics: [],
-        totalRelicCount: 0,
-        hasUnseenRelic: false,
-        unseenRelicCount: 0,
-        hasUnseenQuest: false,
-        hasUnseenDraft: false,
-        syncError: ShmandelShared.lastSyncError,
-        caption: nil,
-        u1ThumbFilename: nil,
-        u2ThumbFilename: nil,
-        updatedAt: Date()
-    )
+    static var empty: WidgetSnapshot {
+        WidgetSnapshot(
+            state: .empty,
+            relicId: nil,
+            expiresAt: nil,
+            waitingPartnerRelicCount: 0,
+            questId: nil,
+            questTitle: nil,
+            questClue: nil,
+            questFogOfWar: false,
+            questCurrentStep: 0,
+            questTotalSteps: 1,
+            questUnlockedWaypoints: [],
+            draftId: nil,
+            draftStatus: nil,
+            draftFogOfWar: false,
+            draftPartnerLocked: false,
+            draftMyLocked: false,
+            draftCandidates: [],
+            recentRelics: [],
+            totalRelicCount: 0,
+            hasUnseenRelic: false,
+            unseenRelicCount: 0,
+            hasUnseenQuest: false,
+            hasUnseenDraft: false,
+            syncError: ShmandelShared.lastSyncError,
+            caption: nil,
+            u1ThumbFilename: nil,
+            u2ThumbFilename: nil,
+            updatedAt: Date()
+        )
+    }
 
     var hasAnythingUnseen: Bool {
         state == .unexposedPending || hasUnseenRelic || hasUnseenQuest || hasUnseenDraft || draftPartnerLocked
@@ -719,7 +731,7 @@ enum WidgetSnapshotStore {
         return FileManager.default.fileExists(atPath: url.path)
     }
 
-    static func downsampleData(_ data: Data, maxDimension: Int = 340) -> UIImage? {
+    static func downsampleData(_ data: Data, maxDimension: Int = 280) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return UIImage(data: data)
         }
@@ -738,8 +750,8 @@ enum WidgetSnapshotStore {
     @discardableResult
     static func saveThumbData(_ data: Data, relicId: String, slot: String) -> UIImage? {
         guard let url = thumbURL(relicId: relicId, slot: slot),
-              let downsampled = downsampleData(data, maxDimension: 340),
-              let jpeg = downsampled.jpegData(compressionQuality: 0.78) else {
+              let downsampled = downsampleData(data, maxDimension: 280),
+              let jpeg = downsampled.jpegData(compressionQuality: 0.72) else {
             return nil
         }
         try? jpeg.write(to: url, options: .atomic)
@@ -771,6 +783,7 @@ enum WidgetSnapshotStore {
     static func syncRelicThumbs(
         relics: [WidgetRelicItem],
         priorityRelicId: String? = nil,
+        maxRelics: Int = 3,
         api: ApiClient
     ) async {
         let keepIds = Set(relics.prefix(5).map(\.id))
@@ -782,21 +795,21 @@ enum WidgetSnapshotStore {
         for item in relics where !ordered.contains(where: { $0.id == item.id }) {
             ordered.append(item)
         }
-        let downloadTargets = Array(ordered.prefix(3))
+        let downloadTargets = Array(ordered.prefix(max(1, maxRelics)))
 
         // Priority relic first so widget timeline renders crisp photos immediately.
         if let first = downloadTargets.first {
             await withTaskGroup(of: Void.self) { group in
                 if let f1 = first.u1ThumbFilename, !hasThumb(relicId: first.id, slot: "u1") {
                     group.addTask {
-                        if let data = await api.loadImageData(filename: f1, timeout: 8) {
+                        if let data = await api.loadImageData(filename: f1, timeout: 5) {
                             saveThumbData(data, relicId: first.id, slot: "u1")
                         }
                     }
                 }
                 if let f2 = first.u2ThumbFilename, !hasThumb(relicId: first.id, slot: "u2") {
                     group.addTask {
-                        if let data = await api.loadImageData(filename: f2, timeout: 8) {
+                        if let data = await api.loadImageData(filename: f2, timeout: 5) {
                             saveThumbData(data, relicId: first.id, slot: "u2")
                         }
                     }
@@ -804,21 +817,21 @@ enum WidgetSnapshotStore {
             }
         }
 
-        // Backfill next up to 2 recent relics concurrently.
+        // Backfill next up to (maxRelics - 1) recent relics concurrently.
         let rest = Array(downloadTargets.dropFirst())
         if !rest.isEmpty {
             await withTaskGroup(of: Void.self) { group in
                 for relic in rest {
                     if let f1 = relic.u1ThumbFilename, !hasThumb(relicId: relic.id, slot: "u1") {
                         group.addTask {
-                            if let data = await api.loadImageData(filename: f1, timeout: 8) {
+                            if let data = await api.loadImageData(filename: f1, timeout: 5) {
                                 saveThumbData(data, relicId: relic.id, slot: "u1")
                             }
                         }
                     }
                     if let f2 = relic.u2ThumbFilename, !hasThumb(relicId: relic.id, slot: "u2") {
                         group.addTask {
-                            if let data = await api.loadImageData(filename: f2, timeout: 8) {
+                            if let data = await api.loadImageData(filename: f2, timeout: 5) {
                                 saveThumbData(data, relicId: relic.id, slot: "u2")
                             }
                         }

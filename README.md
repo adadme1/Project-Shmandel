@@ -3,8 +3,10 @@
 **A tiny, private app for two people to decide where to go, turn ordinary outings into little quests, and capture memories you only get to see once you've both taken your shot.**
 
 [![Download Android APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/adadme1/Project-Shmandel/releases/latest/download/shmandel.apk)
+[![Download iOS IPA](https://img.shields.io/badge/Download-iOS%20IPA-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/adadme1/Project-Shmandel/releases/latest/download/Shmandel.ipa)
 
-> **Android 8.0+ required.** Tap the button above to download `shmandel.apk` directly, then open it on your phone (enable *Install unknown apps* if prompted). All builds are also listed on the [Releases](https://github.com/adadme1/Project-Shmandel/releases) page.
+> **Android 8.0+:** Tap **Download Android APK**, then open `shmandel.apk` (enable *Install unknown apps* if prompted).  
+> **iOS 16.0+:** Tap **Download iOS IPA** (also stored in [ios/dist/Shmandel.ipa](ios/dist/Shmandel.ipa)) and install via **Sideloadly**. All builds are also listed on the [Releases](https://github.com/adadme1/Project-Shmandel/releases) page.
 
 ---
 

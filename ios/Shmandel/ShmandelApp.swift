@@ -75,15 +75,23 @@ final class ShmandelAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
 }
 
 enum ShmandelTab: String, CaseIterable {
-    case codex = "Codex"
-    case forge = "Forge"
-    case map = "Map"
+    case codex = "ARCHIVE"
+    case forge = "FORGE"
+    case map = "ATLAS"
 
     var icon: String {
         switch self {
-        case .codex: return "rectangle.split.2x1"
-        case .forge: return "wand.and.stars"
-        case .map: return "mappin.and.ellipse"
+        case .codex: return "square.grid.2x2"
+        case .forge: return "diamond"
+        case .map: return "map"
+        }
+    }
+
+    var activeIcon: String {
+        switch self {
+        case .codex: return "square.grid.2x2.fill"
+        case .forge: return "diamond.fill"
+        case .map: return "map.fill"
         }
     }
 }
@@ -97,7 +105,6 @@ struct ShmandelApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(store: store)
-                .preferredColorScheme(.dark)
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background {
@@ -119,6 +126,7 @@ struct RootView: View {
     @ObservedObject var store: ShmandelStore
     @ObservedObject private var deepLinkBus = ShmandelDeepLinkBus.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeTab: ShmandelTab = .codex
     @State private var showCapture = false
     @State private var captureRelicId: String?
@@ -130,6 +138,14 @@ struct RootView: View {
     @State private var preselectedSpotId: String?
     @State private var showSettings = false
 
+    private var hasPendingExposure: Bool {
+        store.relics.contains {
+            $0.status == "DEVELOPING"
+            && $0.isPartnerSubmitted(currentUserId: store.me?.id)
+            && !$0.mySubmitted(currentUserId: store.me?.id)
+        }
+    }
+
     private var hasPendingSpicy: Bool {
         store.relics.contains {
             $0.status == "DEVELOPING"
@@ -137,6 +153,14 @@ struct RootView: View {
             && !$0.mySubmitted(currentUserId: store.me?.id)
             && $0.spicy
         }
+    }
+
+    private var hasForgeAttention: Bool {
+        if store.activeQuest?.status == "ACTIVE" { return true }
+        if let d = store.activeDraft, d.status != "MATCHED", d.status != "CANCELLED", d.partnerLocked && !d.myLocked {
+            return true
+        }
+        return false
     }
 
     private var shouldShowPrivacyVeil: Bool {
@@ -148,7 +172,7 @@ struct RootView: View {
             if hasPendingSpicy {
                 RedRoomBackdrop()
             } else {
-                LiquidBackdrop()
+                BauhausPaperBackdrop()
             }
 
             Group {
@@ -157,21 +181,13 @@ struct RootView: View {
                     CodexView(
                         store: store,
                         onNewCapture: {
-                            captureRelicId = nil
-                            captureQuestId = nil
-                            captureSource = nil
-                            captureLockedSpicy = false
-                            captureIsSpicy = false
-                            showCapture = true
+                            openCapture(relicId: nil, questId: nil, source: nil)
+                        },
+                        onQuickLibraryCapture: {
+                            openCapture(relicId: nil, questId: nil, source: "library")
                         },
                         onRespondCapture: { relicId in
-                            let isSpicy = store.relics.first(where: { $0.id == relicId })?.spicy ?? false
-                            captureRelicId = relicId
-                            captureQuestId = nil
-                            captureSource = nil
-                            captureLockedSpicy = isSpicy
-                            captureIsSpicy = isSpicy
-                            showCapture = true
+                            openCapture(relicId: relicId, questId: nil, source: nil)
                         },
                         onSelectRelic: { selectedRelic = $0 },
                         onOpenSettings: { showSettings = true }
@@ -181,12 +197,7 @@ struct RootView: View {
                         store: store,
                         preselectedSpotId: $preselectedSpotId,
                         onSnapForQuest: { qId in
-                            captureRelicId = nil
-                            captureQuestId = qId
-                            captureSource = nil
-                            captureLockedSpicy = false
-                            captureIsSpicy = false
-                            showCapture = true
+                            openCapture(relicId: nil, questId: qId, source: nil)
                         }
                     )
                 case .map:
@@ -202,15 +213,22 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            LiquidGlassDock(activeTab: $activeTab)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
+            BauhausHardwareDock(
+                activeTab: $activeTab,
+                safelightMode: hasPendingSpicy,
+                codexBadge: hasPendingExposure,
+                forgeBadge: hasForgeAttention,
+                onShutterTap: {
+                    openCapture(relicId: nil, questId: nil, source: nil)
+                }
+            )
 
             if shouldShowPrivacyVeil {
                 RedRoomPrivacyVeil()
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: hasPendingSpicy)
+        .preferredColorScheme(hasPendingSpicy ? .dark : .light)
+        .animation(reduceMotion ? nil : ShmandelMotion.crisp, value: hasPendingSpicy)
         .task {
             await NotificationManager.shared.requestAuthorizationIfNeeded()
             await store.syncAll()
@@ -254,6 +272,18 @@ struct RootView: View {
         }
     }
 
+    private func openCapture(relicId: String?, questId: String?, source: String?) {
+        let isSpicy = relicId.flatMap { id in
+            store.relics.first(where: { $0.id == id })?.spicy
+        } ?? false
+        captureRelicId = relicId
+        captureQuestId = questId
+        captureSource = source
+        captureLockedSpicy = isSpicy
+        captureIsSpicy = isSpicy
+        showCapture = true
+    }
+
     private func handleDeepLink(_ url: URL) {
         guard url.scheme == "shmandel" else { return }
         let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -263,16 +293,10 @@ struct RootView: View {
             let questId = comps?.queryItems?.first(where: { $0.name == "quest_id" })?.value
             let source = comps?.queryItems?.first(where: { $0.name == "source" })?.value
             let resolvedRelicId = (relicId?.isEmpty == false) ? relicId : nil
-            let isSpicy = resolvedRelicId.flatMap { id in
-                store.relics.first(where: { $0.id == id })?.spicy
-            } ?? false
+            let resolvedQuestId = (questId?.isEmpty == false) ? questId : nil
+            let resolvedSource = (source?.isEmpty == false) ? source : nil
             activeTab = .codex
-            captureRelicId = resolvedRelicId
-            captureQuestId = (questId?.isEmpty == false) ? questId : nil
-            captureSource = (source?.isEmpty == false) ? source : nil
-            captureLockedSpicy = isSpicy
-            captureIsSpicy = isSpicy
-            showCapture = true
+            openCapture(relicId: resolvedRelicId, questId: resolvedQuestId, source: resolvedSource)
         case "forge":
             activeTab = .forge
         case "codex":
@@ -296,50 +320,110 @@ struct RootView: View {
     }
 }
 
-private struct LiquidGlassDock: View {
+private struct BauhausHardwareDock: View {
     @Binding var activeTab: ShmandelTab
+    let safelightMode: Bool
+    let codexBadge: Bool
+    let forgeBadge: Bool
+    let onShutterTap: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        LiquidGlassCard(cornerRadius: 33, tintAlpha: 0.72) {
-            HStack(spacing: 4) {
-                ForEach(ShmandelTab.allCases, id: \.self) { tab in
-                    let selected = activeTab == tab
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.75)) {
-                            activeTab = tab
-                        }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 18, weight: .semibold))
-                            Text(tab.rawValue)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(selected ? ShmandelColors.onBackground : ShmandelColors.onSurfaceMuted)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .background(
-                            Group {
-                                if selected {
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [Color.white.opacity(0.20), Color.white.opacity(0.08)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
-                                        )
-                                        .overlay(
-                                            Capsule().stroke(Color.white.opacity(0.32), lineWidth: 0.8)
-                                        )
-                                }
+        let barBg = safelightMode ? ShmandelColors.spicySurface : ShmandelColors.paperCard
+        let ruleColor = safelightMode ? ShmandelColors.spicyOutline : ShmandelColors.ink
+        let activeBlockBg = safelightMode ? ShmandelColors.spicyAccent : ShmandelColors.ink
+        let activeFg = safelightMode ? ShmandelColors.spicyOnAccent : ShmandelColors.paperCard
+        let idleFg = safelightMode ? ShmandelColors.spicyTextMuted : ShmandelColors.inkMuted
+
+        VStack(spacing: 0) {
+            BauhausRule(color: ruleColor, thickness: 2.5)
+
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    ForEach(ShmandelTab.allCases, id: \.self) { tab in
+                        let selected = activeTab == tab
+                        let hasBadge = (tab == .codex && codexBadge) || (tab == .forge && forgeBadge)
+
+                        Button {
+                            guard activeTab != tab else { return }
+                            let generator = UISelectionFeedbackGenerator()
+                            generator.selectionChanged()
+                            withAnimation(reduceMotion ? nil : ShmandelMotion.mechanicalSnap) {
+                                activeTab = tab
                             }
-                        )
+                        } label: {
+                            VStack(spacing: 3) {
+                                ZStack(alignment: .topTrailing) {
+                                    Image(systemName: selected ? tab.activeIcon : tab.icon)
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundColor(selected ? activeFg : idleFg)
+                                        .accessibilityHidden(true)
+
+                                    if hasBadge {
+                                        Rectangle()
+                                            .fill(safelightMode ? ShmandelColors.spicyAccentGlow : ShmandelColors.ochre)
+                                            .frame(width: 7, height: 7)
+                                            .overlay(Rectangle().stroke(ruleColor, lineWidth: 1))
+                                            .offset(x: 7, y: -3)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+
+                                Text(tab.rawValue)
+                                    .font(.system(.caption2, design: .monospaced).weight(.bold))
+                                    .tracking(0.5)
+                                    .foregroundColor(selected ? activeFg : idleFg)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(
+                                RoundedRectangle(cornerRadius: ShmandelRadius.stamp, style: .continuous)
+                                    .fill(selected ? activeBlockBg : Color.clear)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: ShmandelRadius.stamp, style: .continuous)
+                                            .stroke(selected ? ruleColor : Color.clear, lineWidth: 1.5)
+                                    )
+                            )
+                        }
+                        .buttonStyle(BauhausPressStyle(pressOffset: 1.5))
+                        .accessibilityLabel(hasBadge ? "\(tab.rawValue), new activity" : tab.rawValue)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
                     }
                 }
+
+                // Right-anchored oversized circular Vermilion shutter keycap
+                Button {
+                    let generator = UIImpactFeedbackGenerator(style: .medium)
+                    generator.impactOccurred()
+                    onShutterTap()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(safelightMode ? ShmandelColors.spicyAccent : ShmandelColors.vermilion)
+                            .frame(width: 50, height: 50)
+                            .overlay(Circle().stroke(ruleColor, lineWidth: 2))
+                            .background(
+                                Circle()
+                                    .fill(ruleColor)
+                                    .offset(x: 3, y: 3)
+                            )
+                        Image(systemName: "camera.shutter.button.fill")
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundColor(ShmandelColors.onVermilion)
+                    }
+                }
+                .buttonStyle(BauhausPressStyle(pressOffset: 2))
+                .frame(minWidth: 52, minHeight: 52)
+                .accessibilityLabel("Snap new Polaroid")
             }
-            .padding(5)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
         }
-        .frame(height: 64)
+        .background(
+            barBg
+                .ignoresSafeArea(edges: .bottom)
+        )
     }
 }

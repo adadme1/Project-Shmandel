@@ -68,6 +68,7 @@ import com.shmandel.app.feature.codex.RelicDetailDialog
 import com.shmandel.app.feature.darkroom.CaptureScreen
 import com.shmandel.app.feature.forge.QuestScreen
 import com.shmandel.app.feature.forge.ResolverScreen
+import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -119,6 +120,20 @@ class MainActivity : ComponentActivity() {
                     if (match != null) {
                         selectedRelic = match
                         deepLinkOpenRelicId = null
+                    }
+                }
+
+                LaunchedEffect(selectedRelic?.id) {
+                    val id = selectedRelic?.id ?: return@LaunchedEffect
+                    ShmandelWidgetState.markRelicSeen(this@MainActivity, id)
+                    ShmandelWidgetState.updateAllWidgets(this@MainActivity)
+                }
+
+                LaunchedEffect(activeTab, activeQuest?.id, activeQuest?.currentStep) {
+                    val quest = activeQuest
+                    if (activeTab == TAB_FORGE && quest != null) {
+                        ShmandelWidgetState.markQuestSeen(this@MainActivity, quest.id, quest.currentStep)
+                        ShmandelWidgetState.updateAllWidgets(this@MainActivity)
                     }
                 }
 
@@ -261,6 +276,12 @@ class MainActivity : ComponentActivity() {
             showCapture = true
             return
         }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_CAPTURE, false) == true) {
+            deepLinkCaptureRelicId = null
+            captureQuestId = intent.getStringExtra(EXTRA_OPEN_CAPTURE_QUEST_ID)
+            showCapture = true
+            return
+        }
         val openRelicId = intent?.getStringExtra(EXTRA_OPEN_RELIC_ID)
         if (!openRelicId.isNullOrBlank()) {
             activeTab = TAB_CODEX
@@ -277,6 +298,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_CAPTURE_RELIC_ID = "open_capture_relic_id"
+        const val EXTRA_OPEN_CAPTURE = "open_capture"
+        const val EXTRA_OPEN_CAPTURE_QUEST_ID = "open_capture_quest_id"
         const val EXTRA_OPEN_RELIC_ID = "open_relic_id"
         const val EXTRA_OPEN_TAB = "open_tab"
         const val TAB_CODEX = "codex"

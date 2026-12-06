@@ -50,6 +50,21 @@ interface RelicDao {
     )
     suspend fun getLatestCrystallized(): RelicEntity?
 
+    @Query(
+        "SELECT * FROM relics WHERE status = 'CRYSTALLIZED' " +
+            "ORDER BY COALESCE(crystallizedAtEpochMs, expiresAtEpochMs) DESC LIMIT 5"
+    )
+    suspend fun getRecentCrystallized(): List<RelicEntity>
+
+    @Query("SELECT COUNT(*) FROM relics WHERE status = 'CRYSTALLIZED'")
+    suspend fun countCrystallized(): Int
+
+    @Query(
+        "SELECT COUNT(*) FROM relics WHERE status = 'DEVELOPING' " +
+            "AND mySubmitted = 1 AND partnerSubmitted = 0 AND expiresAtEpochMs > :nowMs"
+    )
+    suspend fun countWaitingPartner(nowMs: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: RelicEntity)
 

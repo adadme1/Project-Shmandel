@@ -1,7 +1,6 @@
 package com.shmandel.app.core.fcm
 
 import androidx.core.graphics.drawable.toBitmap
-import androidx.glance.appwidget.updateAll
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Precision
@@ -11,7 +10,7 @@ import com.shmandel.app.ShmandelApp
 import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.network.parseIsoEpochMs
-import com.shmandel.app.widget.ShmandelWidget
+import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,7 +59,7 @@ class ShmandelFcmService : FirebaseMessagingService() {
                             crystallizedAtEpochMs = null,
                         )
                     )
-                    ShmandelWidget().updateAll(applicationContext)
+                    ShmandelWidgetState.updateAllWidgets(applicationContext)
                     ShmandelNotifications.scheduleDarkroomExpiry(
                         applicationContext,
                         relicId,
@@ -98,7 +97,7 @@ class ShmandelFcmService : FirebaseMessagingService() {
                                 crystallizedAtEpochMs = System.currentTimeMillis(),
                             )
                         )
-                        ShmandelWidget().updateAll(applicationContext)
+                        ShmandelWidgetState.updateAllWidgets(applicationContext)
                     }
                     if (relicId != null) {
                         ShmandelNotifications.cancelDarkroomExpiry(applicationContext, relicId)
@@ -117,7 +116,10 @@ class ShmandelFcmService : FirebaseMessagingService() {
                     val draftId = data["draft_id"] ?: return@runBlocking
                     val partnerName = data["partner_name"]
                     app.repository.setPartnerLockedPrompt(draftId, partnerName)
-                    ShmandelWidget().updateAll(applicationContext)
+                    withTimeoutOrNull(5_000L) {
+                        runCatching { app.repository.getActiveDraft() }
+                    }
+                    ShmandelWidgetState.updateAllWidgets(applicationContext)
                     ShmandelNotifications.showDraftPartnerLocked(
                         applicationContext,
                         draftId,
@@ -127,6 +129,7 @@ class ShmandelFcmService : FirebaseMessagingService() {
 
                 "QUEST_MATCHED" -> {
                     app.repository.clearPartnerLockedPrompt()
+                    ShmandelWidgetState.saveCachedDraft(applicationContext, null)
                     ShmandelNotifications.cancelDraftLockedNotification(applicationContext)
                     val synced = withTimeoutOrNull(8_000L) {
                         runCatching { app.repository.syncActiveQuest() }.isSuccess
@@ -145,7 +148,7 @@ class ShmandelFcmService : FirebaseMessagingService() {
                                 currentStep = 0,
                             )
                         )
-                        ShmandelWidget().updateAll(applicationContext)
+                        ShmandelWidgetState.updateAllWidgets(applicationContext)
                     }
                     if (questId != null && !app.repository.consumeSelfMatchedQuest(questId)) {
                         ShmandelNotifications.showQuestMatched(

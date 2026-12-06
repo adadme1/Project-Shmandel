@@ -1,7 +1,6 @@
 package com.shmandel.app.core.network
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.shmandel.app.BuildConfig
@@ -10,7 +9,7 @@ import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.db.SpotEntity
 import com.shmandel.app.core.fcm.ShmandelNotifications
-import com.shmandel.app.widget.ShmandelWidget
+import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -99,13 +98,14 @@ class ShmandelRepository(
         runCatching { syncActiveQuest() }
         runCatching {
             val draft = api.getActiveDraft()
+            ShmandelWidgetState.saveCachedDraft(context, draft)
             if (draft != null && draft.partnerLocked && !draft.myLocked) {
                 setPartnerLockedPrompt(draft.id, "Partner")
             } else {
                 clearPartnerLockedPrompt()
             }
         }
-        ShmandelWidget().updateAll(context)
+        ShmandelWidgetState.updateAllWidgets(context)
     }
 
     suspend fun syncActiveQuest(): QuestEntity? {
@@ -116,14 +116,22 @@ class ShmandelRepository(
             db.questDao().upsert(entity)
             clearPartnerLockedPrompt()
         }
-        ShmandelWidget().updateAll(context)
+        ShmandelWidgetState.updateAllWidgets(context)
         return entity
     }
 
-    suspend fun startDraft(fogOfWar: Boolean): DraftDto =
-        api.startOrGetDraft(DraftStartRequest(fogOfWar = fogOfWar))
+    suspend fun startDraft(fogOfWar: Boolean): DraftDto {
+        val draft = api.startOrGetDraft(DraftStartRequest(fogOfWar = fogOfWar))
+        ShmandelWidgetState.saveCachedDraft(context, draft)
+        ShmandelWidgetState.updateAllWidgets(context)
+        return draft
+    }
 
-    suspend fun getActiveDraft(): DraftDto? = api.getActiveDraft()
+    suspend fun getActiveDraft(): DraftDto? {
+        val draft = api.getActiveDraft()
+        ShmandelWidgetState.saveCachedDraft(context, draft)
+        return draft
+    }
 
     suspend fun updateDraftFilters(
         draftId: String,
@@ -133,17 +141,24 @@ class ShmandelRepository(
         originLng: Double,
         environment: String?,
         vibe: String?,
-    ): List<SpotDto> = api.updateDraftFilters(
-        draftId = draftId,
-        body = DraftFiltersRequest(
-            maxBudget = maxBudget,
-            maxRadiusKm = maxRadiusKm,
-            originLat = originLat,
-            originLng = originLng,
-            environment = environment,
-            vibe = vibe?.takeIf { it.isNotBlank() },
-        ),
-    ).candidates
+    ): List<SpotDto> {
+        val candidates = api.updateDraftFilters(
+            draftId = draftId,
+            body = DraftFiltersRequest(
+                maxBudget = maxBudget,
+                maxRadiusKm = maxRadiusKm,
+                originLat = originLat,
+                originLng = originLng,
+                environment = environment,
+                vibe = vibe?.takeIf { it.isNotBlank() },
+            ),
+        ).candidates
+        ShmandelWidgetState.loadCachedDraft(context)?.takeIf { it.id == draftId }?.let { cached ->
+            ShmandelWidgetState.saveCachedDraft(context, cached.copy(candidates = candidates))
+            ShmandelWidgetState.updateAllWidgets(context)
+        }
+        return candidates
+    }
 
     suspend fun voteSpot(draftId: String, spotId: String, vote: String) {
         api.voteDraft(draftId, VoteRequest(spotId = spotId, vote = vote))
@@ -157,9 +172,19 @@ class ShmandelRepository(
             db.questDao().clearAll()
             db.questDao().upsert(quest)
             clearPartnerLockedPrompt()
+            ShmandelWidgetState.saveCachedDraft(context, null)
             ShmandelNotifications.cancelDraftLockedNotification(context)
+        } else if (res.status == "CANCELLED") {
+            ShmandelWidgetState.saveCachedDraft(context, null)
+        } else {
+            ShmandelWidgetState.loadCachedDraft(context)?.takeIf { it.id == draftId }?.let { cached ->
+                ShmandelWidgetState.saveCachedDraft(
+                    context,
+                    cached.copy(status = res.status, myLocked = true),
+                )
+            }
         }
-        ShmandelWidget().updateAll(context)
+        ShmandelWidgetState.updateAllWidgets(context)
         return res
     }
 
@@ -170,7 +195,7 @@ class ShmandelRepository(
         if (entity.status == "ACTIVE") {
             db.questDao().upsert(entity)
         }
-        ShmandelWidget().updateAll(context)
+        ShmandelWidgetState.updateAllWidgets(context)
         return entity
     }
 
@@ -186,8 +211,9 @@ class ShmandelRepository(
         val uid = currentUserId
         val relics = api.getRelics().items.map { it.toEntity(uid) }
         db.relicDao().upsertAll(relics)
+        ShmandelWidgetState.seedInitialSeenRelicsIfNeeded(context, relics)
         ShmandelNotifications.reconcileDarkroomReminders(context, relics)
-        ShmandelWidget().updateAll(context)
+        ShmandelWidgetState.updateAllWidgets(context)
     }
 
     suspend fun uploadRelic(
@@ -221,7 +247,7 @@ class ShmandelRepository(
             ShmandelNotifications.cancelDarkroomExpiry(context, entity.id)
         }
         db.relicDao().upsert(entity)
-        ShmandelWidget().updateAll(context)
+        ShmandelWidgetState.updateAllWidgets(context)
         return entity
     }
 

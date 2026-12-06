@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Shmandel</string>
+    <string name="widget_pulse_label">Shmandel Pulse</string>
+    <string name="widget_pulse_desc">Unseen-first adaptive hub: Darkroom, Polaroids, interactive Forge &amp; Quest.</string>
+    <string name="widget_polaroid_label">Shmandel Polaroids</string>
+    <string name="widget_polaroid_desc">Archival dual-frame Polaroid showcase with frame toggle, cycling, and quick snap.</string>
+    <string name="widget_lock_label">Shmandel Lock</string>
+    <string name="widget_lock_desc">Compact lock &amp; home status for Darkroom timers, new Relics, Quests, and Forge.</string>
 </resources>

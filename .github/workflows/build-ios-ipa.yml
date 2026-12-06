@@ -1,0 +1,92 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate AppIcon PNG
+        run: |
+          python3 - <<'PY'
+          import struct, zlib, math
+          W, H = 1024, 1024
+          rows = []
+          for y in range(H):
+              row = bytearray([0])
+              dy = (y - H/2) / (H/2)
+              for x in range(W):
+                  dx = (x - W/2) / (W/2)
+                  d = math.hypot(dx, dy)
+                  # Dark violet background #090711 with glowing #B388FF orb
+                  glow = max(0.0, 1.0 - d * 1.15) ** 2.2
+                  r = int(min(255, 9 + glow * 170))
+                  g = int(min(255, 7 + glow * 129))
+                  b = int(min(255, 17 + glow * 238))
+                  # Dual polaroid frames in center
+                  in_left = (-0.42 <= dx <= -0.05) and (-0.34 <= dy <= 0.34)
+                  in_right = (0.05 <= dx <= 0.42) and (-0.34 <= dy <= 0.34)
+                  border_l = in_left and (abs(dx - (-0.42)) < 0.03 or abs(dx - (-0.05)) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
+                  border_r = in_right and (abs(dx - 0.05) < 0.03 or abs(dx - 0.42) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
+                  if border_l or border_r:
+                      r, g, b = 247, 245, 252
+                  row.extend((r, g, b, 255))
+              rows.append(bytes(row))
+          raw = b"".join(rows)
+          def chunk(tag, data):
+              return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+          png = (
+              b"\x89PNG\r\n\x1a\n"
+              + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0))
+              + chunk(b"IDAT", zlib.compress(raw, 6))
+              + chunk(b"IEND", b"")
+          )
+          with open("ios/Shmandel/Assets.xcassets/AppIcon.appiconset/AppIcon.png", "wb") as f:
+              f.write(png)
+          PY
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned Release app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project Shmandel.xcodeproj \
+            -scheme Shmandel \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Shmandel.ipa
+        working-directory: ios
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/Shmandel.app dist/Payload/
+          cd dist
+          zip -r -y ../Shmandel.ipa Payload
+          ls -lh ../Shmandel.ipa
+
+      - name: Upload Shmandel.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shmandel-ipa
+          path: ios/Shmandel.ipa
+          if-no-files-found: error

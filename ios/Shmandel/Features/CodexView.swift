@@ -1,0 +1,308 @@
+import SwiftUI
+
+struct CodexView: View {
+    @ObservedObject var store: ShmandelStore
+    let onNewCapture: () -> Void
+    let onRespondCapture: (String) -> Void
+    let onSelectRelic: (RelicDTO) -> Void
+    let onOpenSettings: () -> Void
+
+    private var developing: [RelicDTO] {
+        store.relics.filter { $0.status == "DEVELOPING" }
+    }
+
+    private var crystallized: [RelicDTO] {
+        store.relics.filter { $0.status == "CRYSTALLIZED" }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Codex")
+                            .font(.system(size: 32, weight: .bold))
+                            .foregroundColor(ShmandelColors.onBackground)
+                        Text(store.me.map { "Signed in as \($0.name)" } ?? "Tap gear to set server & token")
+                            .font(.system(size: 13))
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    }
+                    Spacer()
+                    Button(action: onOpenSettings) {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(ShmandelColors.onBackground)
+                            .padding(10)
+                            .background(ShmandelColors.surfaceVariant.opacity(0.8))
+                            .clipShape(Circle())
+                    }
+                    Button {
+                        Task { await store.syncAll() }
+                    } label: {
+                        Image(systemName: store.syncing ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.clockwise")
+                            .font(.system(size: 18))
+                            .foregroundColor(ShmandelColors.accent)
+                            .padding(10)
+                            .background(ShmandelColors.surfaceVariant.opacity(0.8))
+                            .clipShape(Circle())
+                    }
+                    .disabled(store.syncing)
+                }
+
+                if let err = store.errorMessage {
+                    LiquidGlassCard(cornerRadius: 16, highlighted: true) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundColor(ShmandelColors.accent)
+                            Text(err)
+                                .font(.system(size: 12))
+                                .foregroundColor(ShmandelColors.onBackground)
+                                .lineLimit(3)
+                            Spacer()
+                        }
+                        .padding(12)
+                    }
+                }
+
+                AccentPillButton(title: "Snap Polaroid", icon: "camera.fill", action: onNewCapture)
+
+                if !developing.isEmpty {
+                    Text("DARKROOM")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(ShmandelColors.accent)
+                        .tracking(1.2)
+
+                    ForEach(developing) { relic in
+                        DevelopingRelicCard(
+                            relic: relic,
+                            currentUserId: store.me?.id,
+                            onRespond: { onRespondCapture(relic.id) }
+                        )
+                    }
+                }
+
+                Text("CRYSTALLIZED (\(crystallized.count))")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    .tracking(1.2)
+                    .padding(.top, 4)
+
+                if crystallized.isEmpty {
+                    LiquidGlassCard {
+                        VStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 28))
+                                .foregroundColor(ShmandelColors.accent)
+                            Text("No crystallized relics yet")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(ShmandelColors.onBackground)
+                            Text("Snap a moment and wait for your partner's frame to expose both.")
+                                .font(.system(size: 13))
+                                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(24)
+                        .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    ForEach(crystallized) { relic in
+                        Button { onSelectRelic(relic) } label: {
+                            CrystallizedRelicCard(relic: relic, api: store.api)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 100)
+        }
+        .refreshable {
+            await store.syncAll()
+        }
+    }
+}
+
+private struct DevelopingRelicCard: View {
+    let relic: RelicDTO
+    let currentUserId: String?
+    let onRespond: () -> Void
+
+    var body: some View {
+        let myDone = relic.mySubmitted(currentUserId: currentUserId)
+        let partnerDone = relic.isPartnerSubmitted(currentUserId: currentUserId)
+
+        LiquidGlassCard(highlighted: partnerDone && !myDone) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(partnerDone && !myDone ? "PARTNER SNAPPED A MOMENT" : "DEVELOPING")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(ShmandelColors.accent)
+                    Spacer()
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 12))
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                }
+
+                Text(
+                    partnerDone && !myDone
+                        ? "Their frame is sealed. Snap yours to expose both."
+                        : "Waiting for your partner to snap their half."
+                )
+                .font(.system(size: 14))
+                .foregroundColor(ShmandelColors.onBackground)
+
+                if !myDone {
+                    AccentPillButton(title: "Expose With Your Photo", icon: "camera.shutter.button", action: onRespond)
+                }
+            }
+            .padding(16)
+        }
+    }
+}
+
+private struct CrystallizedRelicCard: View {
+    let relic: RelicDTO
+    let api: ApiClient
+
+    var body: some View {
+        LiquidGlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    AuthenticatedImage(filename: relic.u1Thumb ?? relic.u1Photo, api: api)
+                        .frame(height: 150)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    AuthenticatedImage(filename: relic.u2Thumb ?? relic.u2Photo, api: api)
+                        .frame(height: 150)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    if let c1 = relic.u1Caption, !c1.isEmpty {
+                        Text(c1)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(ShmandelColors.onBackground)
+                            .lineLimit(1)
+                    }
+                    if let c2 = relic.u2Caption, !c2.isEmpty {
+                        Text(c2)
+                            .font(.system(size: 13))
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(12)
+        }
+    }
+}
+
+struct RelicDetailSheet: View {
+    let relic: RelicDTO
+    let api: ApiClient
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                LiquidBackdrop()
+                ScrollView {
+                    VStack(spacing: 16) {
+                        frameCard(title: "Frame 1", filename: relic.u1Photo ?? relic.u1Thumb, caption: relic.u1Caption)
+                        frameCard(title: "Frame 2", filename: relic.u2Photo ?? relic.u2Thumb, caption: relic.u2Caption)
+                    }
+                    .padding(16)
+                }
+            }
+            .navigationTitle("Relic")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .foregroundColor(ShmandelColors.accent)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func frameCard(title: String, filename: String?, caption: String?) -> some View {
+        LiquidGlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title.uppercased())
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(ShmandelColors.accent)
+                AuthenticatedImage(filename: filename, api: api)
+                    .frame(height: 280)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                if let caption, !caption.isEmpty {
+                    Text(caption)
+                        .font(.system(size: 15))
+                        .foregroundColor(ShmandelColors.onBackground)
+                }
+            }
+            .padding(14)
+        }
+    }
+}
+
+struct SettingsSheet: View {
+    @ObservedObject var store: ShmandelStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var statusText: String?
+    @State private var testing = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                LiquidBackdrop()
+                Form {
+                    Section("Backend Connection") {
+                        TextField("Server URL (e.g. http://192.168.1.5:8088)", text: $store.baseURL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                        TextField("Bearer Token (u1 or u2)", text: $store.authToken)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    .listRowBackground(ShmandelColors.surface)
+
+                    Section {
+                        Button {
+                            Task {
+                                testing = true
+                                statusText = await store.testConnection()
+                                await store.syncAll()
+                                testing = false
+                            }
+                        } label: {
+                            HStack {
+                                Text(testing ? "Testing..." : "Test & Sync")
+                                    .foregroundColor(ShmandelColors.accent)
+                                Spacer()
+                                if testing { ProgressView() }
+                            }
+                        }
+                        if let statusText {
+                            Text(statusText)
+                                .font(.system(size: 13))
+                                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        }
+                    }
+                    .listRowBackground(ShmandelColors.surface)
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Server Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .foregroundColor(ShmandelColors.accent)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}

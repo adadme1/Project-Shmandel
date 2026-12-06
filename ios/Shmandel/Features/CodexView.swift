@@ -446,9 +446,5 @@ struct SettingsSheet: View {
             }
         }
         .preferredColorScheme(.dark)
-        .onAppear {
-            ShmandelShared.markRelicSeen(relic.id)
-            WidgetCenter.shared.reloadAllTimelines()
-        }
     }
 }

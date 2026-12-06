@@ -1,10 +1,21 @@
 package com.shmandel.app.feature.forge
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,24 +28,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,21 +50,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shmandel.app.core.network.DraftDto
 import com.shmandel.app.core.network.ShmandelRepository
 import com.shmandel.app.core.network.SpotDto
+import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.ShmandelColors
-import com.shmandel.app.core.theme.ShmandelIcons
+import com.shmandel.app.core.theme.liquidClickable
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -103,7 +107,7 @@ fun ResolverScreen(
                 runCatching { repository.voteSpot(active.id, preselectedSpotId, "YES") }
                     .onSuccess {
                         votedCount++
-                        statusMessage = "Spot added to your draft"
+                        statusMessage = "Spot added to draft"
                     }
             }
             onClearPreselected()
@@ -113,128 +117,104 @@ fun ResolverScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ShmandelColors.Background)
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 104.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Editorial Masthead
+        // Header
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text(
-                    text = "Forge",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = ShmandelColors.OnBackground,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (draft != null) "Double-blind draft" else "Plan your next outing",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ShmandelColors.OnSurfaceMuted,
-                )
-            }
+            Text(
+                text = "Forge",
+                style = MaterialTheme.typography.headlineLarge,
+                color = ShmandelColors.OnBackground,
+            )
             if (draft != null) {
-                Surface(
-                    onClick = { showFilters = !showFilters },
+                LiquidGlass(
+                    modifier = Modifier.liquidClickable { showFilters = !showFilters },
                     shape = RoundedCornerShape(999.dp),
-                    color = if (showFilters) ShmandelColors.SurfaceElevated else ShmandelColors.Surface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (showFilters) ShmandelColors.Accent else ShmandelColors.Outline,
-                    ),
+                    highlighted = showFilters,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        ShmandelIcons.Sliders(
-                            color = if (showFilters) ShmandelColors.Accent else ShmandelColors.OnBackground,
-                            size = 14.dp,
-                        )
-                        Text(
-                            text = if (showFilters) "Done" else "Filters",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (showFilters) ShmandelColors.Accent else ShmandelColors.OnBackground,
-                        )
-                    }
+                    Text(
+                        text = if (showFilters) "Done" else "Filters",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (showFilters) ShmandelColors.Accent else ShmandelColors.OnBackground,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
                 }
             }
         }
 
         val currentDraft = draft
         if (currentDraft == null) {
-            Surface(
+            LiquidGlass(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = ShmandelColors.Surface,
-                border = BorderStroke(1.dp, ShmandelColors.Outline),
+                shape = RoundedCornerShape(28.dp),
+                tintAlpha = 0.52f,
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(ShmandelColors.Accent.copy(alpha = 0.14f), Color.Transparent),
-                                center = Offset(500f, 80f),
-                                radius = 560f,
-                            )
-                        )
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    Text(
+                        text = "Double-Blind Draft",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = ShmandelColors.OnBackground,
+                    )
+                    Text(
+                        text = "Swipe spots independently. Neither of you sees the other's picks until you both lock in.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ShmandelColors.OnSurfaceMuted,
+                    )
+                    LiquidGlass(
+                        shape = RoundedCornerShape(18.dp),
+                        tintAlpha = 0.42f,
                     ) {
-                        Text(
-                            text = "Double-Blind Resolver",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = ShmandelColors.OnBackground,
-                        )
-                        Text(
-                            text = "Swipe spots independently. Neither of you sees the other's picks or filters until you both lock in.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ShmandelColors.OnSurfaceMuted,
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = ShmandelColors.SurfaceVariant,
-                            border = BorderStroke(1.dp, ShmandelColors.Outline),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Fog of War",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = ShmandelColors.OnBackground,
-                                    )
-                                    Text(
-                                        text = "Keep future quest steps hidden until check-in",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = ShmandelColors.OnSurfaceMuted,
-                                    )
-                                }
-                                Switch(
-                                    checked = fogOfWar,
-                                    onCheckedChange = { fogOfWar = it },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = ShmandelColors.OnAccent,
-                                        checkedTrackColor = ShmandelColors.Accent,
-                                    ),
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Fog of War",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ShmandelColors.OnBackground,
+                                )
+                                Text(
+                                    text = "Reveal quest steps one check-in at a time",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ShmandelColors.OnSurfaceMuted,
                                 )
                             }
+                            Switch(
+                                checked = fogOfWar,
+                                onCheckedChange = { fogOfWar = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = ShmandelColors.OnAccent,
+                                    checkedTrackColor = ShmandelColors.Accent,
+                                ),
+                            )
                         }
-                        Button(
-                            onClick = {
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(ShmandelColors.Accent, ShmandelColors.Accent.copy(alpha = 0.8f))
+                                )
+                            )
+                            .liquidClickable(enabled = !busy) {
                                 scope.launch {
                                     busy = true
                                     statusMessage = null
@@ -249,37 +229,32 @@ fun ResolverScreen(
                                     busy = false
                                 }
                             },
-                            enabled = !busy,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ShmandelColors.Accent,
-                                contentColor = ShmandelColors.OnAccent,
-                            ),
-                        ) {
-                            Text(
-                                text = if (busy) "Starting draft..." else "Start new draft",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (busy) "Starting..." else "Start draft",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ShmandelColors.OnAccent,
+                        )
                     }
                 }
             }
             return@Column
         }
 
-        // Partner locked status strip
-        if (currentDraft.partnerLocked && !currentDraft.myLocked) {
-            Surface(
+        AnimatedVisibility(
+            visible = currentDraft.partnerLocked && !currentDraft.myLocked,
+            enter = fadeIn(tween(240)) + expandVertically(),
+            exit = fadeOut(tween(180)) + shrinkVertically(),
+        ) {
+            LiquidGlass(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = ShmandelColors.Accent.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, ShmandelColors.Accent.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                highlighted = true,
+                tintAlpha = 0.48f,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -290,7 +265,7 @@ fun ResolverScreen(
                             .background(ShmandelColors.Accent),
                     )
                     Text(
-                        text = "Partner locked in. Finish swiping and lock in to reveal the match.",
+                        text = "Partner locked in. Finish swiping and lock in to reveal.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ShmandelColors.OnBackground,
                     )
@@ -298,20 +273,15 @@ fun ResolverScreen(
             }
         }
 
-        statusMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.bodySmall,
-                color = ShmandelColors.Accent,
-            )
-        }
-
-        if (showFilters) {
-            Surface(
+        AnimatedVisibility(
+            visible = showFilters,
+            enter = fadeIn(tween(220)) + expandVertically(spring(dampingRatio = 0.82f, stiffness = 360f)),
+            exit = fadeOut(tween(180)) + shrinkVertically(),
+        ) {
+            LiquidGlass(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = ShmandelColors.Surface,
-                border = BorderStroke(1.dp, ShmandelColors.Outline),
+                shape = RoundedCornerShape(24.dp),
+                tintAlpha = 0.60f,
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -331,7 +301,7 @@ fun ResolverScreen(
                             )
                         }
                     }
-                    Text("Environment", style = MaterialTheme.typography.titleSmall, color = ShmandelColors.OnBackground)
+                    Text("Setting", style = MaterialTheme.typography.titleSmall, color = ShmandelColors.OnBackground)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(null to "Any", "INDOOR" to "Indoor", "OUTDOOR" to "Outdoor", "HYBRID" to "Hybrid").forEach { (envVal, label) ->
                             FilterChip(
@@ -345,53 +315,59 @@ fun ResolverScreen(
                             )
                         }
                     }
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                busy = true
-                                val originLat = candidates.firstOrNull()?.lat ?: 37.7749
-                                val originLng = candidates.firstOrNull()?.lng ?: -122.4194
-                                runCatching {
-                                    repository.updateDraftFilters(
-                                        draftId = currentDraft.id,
-                                        maxBudget = maxBudget,
-                                        maxRadiusKm = maxRadiusKm.toDouble(),
-                                        originLat = originLat,
-                                        originLng = originLng,
-                                        environment = environment,
-                                        vibe = null,
-                                    )
-                                }.onSuccess { filtered ->
-                                    candidates = filtered
-                                    cardIndex = 0
-                                    showFilters = false
-                                    statusMessage = "${filtered.size} spots match your filters"
-                                }.onFailure {
-                                    statusMessage = it.message ?: "Filter update failed"
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(ShmandelColors.Accent)
+                            .liquidClickable(enabled = !busy) {
+                                scope.launch {
+                                    busy = true
+                                    val originLat = candidates.firstOrNull()?.lat ?: 37.7749
+                                    val originLng = candidates.firstOrNull()?.lng ?: -122.4194
+                                    runCatching {
+                                        repository.updateDraftFilters(
+                                            draftId = currentDraft.id,
+                                            maxBudget = maxBudget,
+                                            maxRadiusKm = maxRadiusKm.toDouble(),
+                                            originLat = originLat,
+                                            originLng = originLng,
+                                            environment = environment,
+                                            vibe = null,
+                                        )
+                                    }.onSuccess { filtered ->
+                                        candidates = filtered
+                                        cardIndex = 0
+                                        showFilters = false
+                                        statusMessage = "${filtered.size} spots match"
+                                    }.onFailure {
+                                        statusMessage = it.message ?: "Filter update failed"
+                                    }
+                                    busy = false
                                 }
-                                busy = false
-                            }
-                        },
-                        enabled = !busy,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ShmandelColors.Accent,
-                            contentColor = ShmandelColors.OnAccent,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text("Apply filters")
+                        Text("Apply filters", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnAccent)
                     }
                 }
             }
         }
 
+        statusMessage?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.bodySmall,
+                color = ShmandelColors.OnSurfaceMuted,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
         val currentSpot = candidates.getOrNull(cardIndex)
-        val nextSpot = candidates.getOrNull(cardIndex + 1)
+        val hasNext = candidates.getOrNull(cardIndex + 1) != null
 
         if (currentSpot != null) {
-            var dragX by remember(currentSpot.id) { mutableFloatStateOf(0f) }
-
             fun castVote(vote: String) {
                 scope.launch {
                     busy = true
@@ -406,371 +382,290 @@ fun ResolverScreen(
                 }
             }
 
-            // Stacked Card Deck
+            // Smooth AnimatedContent glass card deck with spring drag physics
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(352.dp),
+                    .height(344.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                // Background peek card for deck depth
-                if (nextSpot != null) {
-                    Surface(
+                if (hasNext) {
+                    LiquidGlass(
                         modifier = Modifier
                             .fillMaxWidth(0.92f)
-                            .height(332.dp)
-                            .offset(y = 16.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        color = ShmandelColors.SurfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, ShmandelColors.Outline.copy(alpha = 0.7f)),
+                            .height(326.dp)
+                            .offset(y = 14.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        tintAlpha = 0.28f,
                     ) {}
                 }
 
-                // Active interactive card
-                val swipeProgress = (dragX / 160f).coerceIn(-1f, 1f)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(338.dp)
-                        .offset { IntOffset(dragX.roundToInt(), 0) }
-                        .graphicsLayer {
-                            rotationZ = (dragX / 36f).coerceIn(-10f, 10f)
-                        }
-                        .pointerInput(currentSpot.id) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    when {
-                                        dragX > 140f -> castVote("YES")
-                                        dragX < -140f -> castVote("NO")
-                                    }
-                                    dragX = 0f
-                                },
-                                onDragCancel = { dragX = 0f },
-                                onHorizontalDrag = { _, amount -> dragX += amount },
-                            )
-                        },
-                    shape = RoundedCornerShape(24.dp),
-                    color = ShmandelColors.Surface,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (abs(swipeProgress) > 0.25f) {
-                            ShmandelColors.Accent.copy(alpha = 0.65f)
-                        } else {
-                            ShmandelColors.Outline
-                        },
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        // Top atmospheric compass/topo visual header
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(148.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            ShmandelColors.SurfaceElevated,
-                                            ShmandelColors.Surface,
-                                        )
-                                    )
-                                ),
-                        ) {
-                            val accent = ShmandelColors.Accent
-                            val outline = ShmandelColors.Outline
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val cx = size.width * 0.78f
-                                val cy = size.height * 0.42f
-                                drawCircle(accent.copy(alpha = 0.12f), radius = 84.dp.toPx(), center = Offset(cx, cy))
-                                drawCircle(outline, radius = 64.dp.toPx(), center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
-                                drawCircle(accent.copy(alpha = 0.35f), radius = 38.dp.toPx(), center = Offset(cx, cy), style = Stroke(1.2.dp.toPx()))
-                                drawCircle(accent, radius = 4.dp.toPx(), center = Offset(cx, cy))
-                                // Subtle coordinate crosshair
-                                drawLine(outline, Offset(cx - 82.dp.toPx(), cy), Offset(cx + 82.dp.toPx(), cy), 1f)
-                                drawLine(outline, Offset(cx, cy - 58.dp.toPx()), Offset(cx, cy + 58.dp.toPx()), 1f)
-                            }
+                AnimatedContent(
+                    targetState = currentSpot,
+                    transitionSpec = {
+                        (fadeIn(tween(240)) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+                        )) togetherWith (fadeOut(tween(180)) + scaleOut(targetScale = 0.96f))
+                    },
+                    label = "spotCardTransition",
+                ) { spot ->
+                    val dragX = remember(spot.id) { Animatable(0f) }
+                    val swipeProgress = (dragX.value / 150f).coerceIn(-1f, 1f)
 
+                    LiquidGlass(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(332.dp)
+                            .offset { IntOffset(dragX.value.roundToInt(), 0) }
+                            .graphicsLayer {
+                                rotationZ = (dragX.value / 38f).coerceIn(-9f, 9f)
+                            }
+                            .pointerInput(spot.id) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        val finalX = dragX.value
+                                        when {
+                                            finalX > 140f -> castVote("YES")
+                                            finalX < -140f -> castVote("NO")
+                                            else -> scope.launch {
+                                                dragX.animateTo(
+                                                    0f,
+                                                    spring(
+                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                        stiffness = Spring.StiffnessMedium,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            dragX.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                                        }
+                                    },
+                                    onHorizontalDrag = { _, amount ->
+                                        scope.launch { dragX.snapTo(dragX.value + amount) }
+                                    },
+                                )
+                            },
+                        shape = RoundedCornerShape(28.dp),
+                        tintAlpha = 0.56f,
+                        highlighted = abs(swipeProgress) > 0.25f,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Surface(
+                                LiquidGlass(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = ShmandelColors.Background.copy(alpha = 0.7f),
-                                    border = BorderStroke(1.dp, ShmandelColors.Outline),
+                                    tintAlpha = 0.45f,
+                                    highlighted = true,
                                 ) {
                                     Text(
-                                        text = currentSpot.category.replaceFirstChar { it.uppercase() },
+                                        text = spot.category.replaceFirstChar { it.uppercase() },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = ShmandelColors.Accent,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                     )
                                 }
                                 Text(
-                                    text = "${cardIndex + 1} / ${candidates.size}",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "${cardIndex + 1} of ${candidates.size}",
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = ShmandelColors.OnSurfaceMuted,
                                 )
                             }
 
-                            Text(
-                                text = "%.4f, %.4f".format(currentSpot.lat, currentSpot.lng),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ShmandelColors.OnSurfaceMuted,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                            )
-
-                            // Live swipe stamp overlay
-                            if (abs(swipeProgress) > 0.25f) {
-                                Surface(
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(8.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = ShmandelColors.Background.copy(alpha = 0.88f),
-                                    border = BorderStroke(1.5.dp, ShmandelColors.Accent),
-                                ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (abs(swipeProgress) > 0.25f) {
                                     Text(
-                                        text = if (swipeProgress > 0) "YES" else "PASS",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = if (swipeProgress > 0) "Yes" else "Pass",
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = ShmandelColors.Accent,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
+                                Text(
+                                    text = spot.title,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = ShmandelColors.OnBackground,
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    GlassSpec(
+                                        label = "Setting",
+                                        value = spot.environment.lowercase().replaceFirstChar { it.uppercase() },
+                                    )
+                                    GlassSpec(
+                                        label = "Vibe",
+                                        value = spot.vibe.replaceFirstChar { it.uppercase() },
+                                    )
+                                    GlassSpec(
+                                        label = "Budget",
+                                        value = "$".repeat(spot.budget),
                                     )
                                 }
                             }
-                        }
-
-                        // Card Details
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Text(
-                                text = currentSpot.title,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = ShmandelColors.OnBackground,
-                            )
-
-                            // Structured metadata tags (no middle-dot strings)
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                MetaPill(text = currentSpot.environment.lowercase().replaceFirstChar { it.uppercase() })
-                                MetaPill(text = currentSpot.vibe.replaceFirstChar { it.uppercase() })
-                                BudgetPill(level = currentSpot.budget)
-                            }
-
-                            Text(
-                                text = "Swipe right for yes, left to pass, or tap below",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ShmandelColors.OnSurfaceMuted,
-                            )
                         }
                     }
                 }
             }
 
-            // Tactile Vote Controls
+            // Liquid Glass vote bar
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                VoteCircleButton(
-                    symbol = "✕",
-                    label = "Pass",
-                    containerColor = ShmandelColors.Surface,
-                    contentColor = ShmandelColors.OnSurfaceMuted,
-                    borderColor = ShmandelColors.Outline,
-                    sizeDp = 58,
-                    enabled = !busy,
-                    onClick = { castVote("NO") },
-                )
-                VoteCircleButton(
-                    symbol = "★",
-                    label = "Super",
-                    containerColor = ShmandelColors.Accent,
-                    contentColor = ShmandelColors.OnAccent,
-                    borderColor = ShmandelColors.Accent,
-                    sizeDp = 68,
-                    enabled = !busy,
-                    onClick = { castVote("SUPER") },
-                )
-                VoteCircleButton(
-                    symbol = "✓",
-                    label = "Yes",
-                    containerColor = ShmandelColors.SurfaceElevated,
-                    contentColor = ShmandelColors.OnBackground,
-                    borderColor = ShmandelColors.Outline,
-                    sizeDp = 58,
-                    enabled = !busy,
-                    onClick = { castVote("YES") },
-                )
+                LiquidGlass(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .liquidClickable(enabled = !busy) { castVote("NO") },
+                    shape = RoundedCornerShape(999.dp),
+                    tintAlpha = 0.45f,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Pass", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnSurfaceMuted)
+                    }
+                }
+                LiquidGlass(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .liquidClickable(enabled = !busy) { castVote("YES") },
+                    shape = RoundedCornerShape(999.dp),
+                    tintAlpha = 0.62f,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Yes", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnBackground)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    ShmandelColors.Accent.copy(alpha = 0.95f),
+                                    ShmandelColors.Accent.copy(alpha = 0.72f),
+                                )
+                            )
+                        )
+                        .border(
+                            BorderStroke(
+                                1.dp,
+                                Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.1f))
+                                ),
+                            ),
+                            RoundedCornerShape(999.dp),
+                        )
+                        .liquidClickable(enabled = !busy) { castVote("SUPER") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Super", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnAccent)
+                }
             }
         } else {
-            Surface(
+            LiquidGlass(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = ShmandelColors.Surface,
-                border = BorderStroke(1.dp, ShmandelColors.Outline),
+                shape = RoundedCornerShape(24.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (candidates.isEmpty()) "No spots available" else "Deck complete",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = ShmandelColors.OnBackground,
-                    )
-                    Text(
-                        text = if (candidates.isEmpty()) {
-                            "Adjust your filters or add spots from the map."
-                        } else {
-                            "Reviewed all ${candidates.size} spots ($votedCount voted). Lock in when ready."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
+                        text = if (candidates.isEmpty()) "No spots match your filters." else "Reviewed all ${candidates.size} spots ($votedCount voted).",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = ShmandelColors.OnSurfaceMuted,
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // Lock-In CTA
-        Button(
-            onClick = {
-                scope.launch {
-                    busy = true
-                    runCatching { repository.lockDraft(currentDraft.id) }
-                        .onSuccess { res ->
-                            when (res.status) {
-                                "MATCHED" -> {
-                                    draft = null
-                                    statusMessage = "Quest matched"
-                                    onQuestMatched()
-                                }
-                                "LOCKED_ONE" -> {
-                                    draft = currentDraft.copy(status = "LOCKED_ONE", myLocked = true)
-                                    statusMessage = "Locked in — waiting for partner"
-                                }
-                                else -> {
-                                    draft = null
-                                    statusMessage = "No mutual match — draft cancelled"
-                                }
-                            }
-                        }
-                        .onFailure { statusMessage = it.message ?: "Lock failed" }
-                    busy = false
-                }
-            },
-            enabled = !busy && !currentDraft.myLocked,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ShmandelColors.Accent,
-                contentColor = ShmandelColors.OnAccent,
-                disabledContainerColor = ShmandelColors.SurfaceVariant,
-                disabledContentColor = ShmandelColors.OnSurfaceMuted,
-            ),
-        ) {
-            Text(
-                text = when {
-                    currentDraft.myLocked -> "Waiting for partner to lock in..."
-                    busy -> "Locking votes..."
-                    else -> "Lock in votes"
-                },
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MetaPill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = ShmandelColors.SurfaceVariant,
-        border = BorderStroke(1.dp, ShmandelColors.Outline),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = ShmandelColors.OnBackground,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
-    }
-}
-
-@Composable
-private fun BudgetPill(level: Int) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = ShmandelColors.SurfaceVariant,
-        border = BorderStroke(1.dp, ShmandelColors.Outline),
-    ) {
-        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
-            for (i in 1..4) {
-                Text(
-                    text = "$",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (i <= level) ShmandelColors.Accent else ShmandelColors.Outline,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VoteCircleButton(
-    symbol: String,
-    label: String,
-    containerColor: Color,
-    contentColor: Color,
-    borderColor: Color,
-    sizeDp: Int,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+        // Frosted white capsule Lock-In CTA
+        val canLock = !busy && !currentDraft.myLocked
         Box(
             modifier = Modifier
-                .size(sizeDp.dp)
-                .clip(CircleShape)
-                .background(containerColor)
-                .border(1.dp, borderColor, CircleShape)
-                .clickable(enabled = enabled, onClick = onClick),
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(
+                    if (canLock) {
+                        Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.88f)))
+                    } else {
+                        Brush.verticalGradient(listOf(ShmandelColors.SurfaceVariant.copy(alpha = 0.5f), ShmandelColors.SurfaceVariant.copy(alpha = 0.35f)))
+                    }
+                )
+                .liquidClickable(enabled = canLock) {
+                    scope.launch {
+                        busy = true
+                        runCatching { repository.lockDraft(currentDraft.id) }
+                            .onSuccess { res ->
+                                when (res.status) {
+                                    "MATCHED" -> {
+                                        draft = null
+                                        statusMessage = "Quest matched"
+                                        onQuestMatched()
+                                    }
+                                    "LOCKED_ONE" -> {
+                                        draft = currentDraft.copy(status = "LOCKED_ONE", myLocked = true)
+                                        statusMessage = "Locked in. Waiting for partner."
+                                    }
+                                    else -> {
+                                        draft = null
+                                        statusMessage = "No mutual match. Draft cancelled."
+                                    }
+                                }
+                            }
+                            .onFailure { statusMessage = it.message ?: "Lock failed" }
+                        busy = false
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = symbol,
-                fontSize = if (sizeDp > 60) 24.sp else 20.sp,
-                color = contentColor,
+                text = when {
+                    currentDraft.myLocked -> "Waiting for partner..."
+                    busy -> "Locking..."
+                    else -> "Lock in votes"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = if (canLock) ShmandelColors.Background else ShmandelColors.OnSurfaceMuted,
             )
         }
+    }
+}
+
+@Composable
+private fun GlassSpec(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = ShmandelColors.OnSurfaceMuted,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = ShmandelColors.OnBackground,
         )
     }
 }

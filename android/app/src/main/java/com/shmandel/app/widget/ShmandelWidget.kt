@@ -37,11 +37,13 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Precision
 import com.shmandel.app.MainActivity
+import com.shmandel.app.R
 import com.shmandel.app.ShmandelApp
 import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.network.parseWaypoints
 import com.shmandel.app.core.theme.ShmandelColors
+import java.util.concurrent.TimeUnit
 
 class ShmandelWidget : GlanceAppWidget() {
 
@@ -91,45 +93,96 @@ class ShmandelWidget : GlanceAppWidget() {
 }
 
 @Composable
+private fun GlassBadge(text: String) {
+    Box(
+        modifier = GlanceModifier
+            .background(ImageProvider(R.drawable.widget_pill_glass))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text,
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.Accent),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun GlassCtaButton(text: String) {
+    Box(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .background(ImageProvider(R.drawable.widget_cta_pill))
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.Background),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+    }
+}
+
+@Composable
 private fun UnexposedPendingWidget(context: Context, relic: RelicEntity) {
     val intent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relic.id)
     }
+    val remainingMs = (relic.expiresAtEpochMs - System.currentTimeMillis()).coerceAtLeast(0L)
+    val hoursLeft = TimeUnit.MILLISECONDS.toHours(remainingMs)
+    val minsLeft = TimeUnit.MILLISECONDS.toMinutes(remainingMs) % 60
+
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ShmandelColors.Surface)
-            .cornerRadius(16.dp)
+            .background(ImageProvider(R.drawable.widget_liquid_bg))
             .clickable(actionStartActivity(intent))
-            .padding(14.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "DARKROOM · UNEXPOSED",
-            style = TextStyle(
-                color = ColorProvider(ShmandelColors.Accent),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-        )
-        Spacer(modifier = GlanceModifier.height(6.dp))
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassBadge("Darkroom")
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Text(
+                text = "${hoursLeft}h ${minsLeft}m left",
+                style = TextStyle(
+                    color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                    fontSize = 11.sp,
+                ),
+            )
+        }
+        Spacer(modifier = GlanceModifier.height(10.dp))
         Text(
             text = "Partner snapped a moment",
+            maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(ShmandelColors.OnBackground),
-                fontSize = 16.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             ),
         )
-        Spacer(modifier = GlanceModifier.height(4.dp))
+        Spacer(modifier = GlanceModifier.height(3.dp))
         Text(
-            text = "Tap to capture your frame & develop",
+            text = "Take your photo to reveal both frames together.",
+            maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(ShmandelColors.OnSurfaceMuted),
                 fontSize = 12.sp,
             ),
         )
+        Spacer(modifier = GlanceModifier.defaultWeight())
+        GlassCtaButton("Take photo to reveal")
     }
 }
 
@@ -140,6 +193,7 @@ private fun ActiveQuestWidget(context: Context, quest: QuestEntity) {
         putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_FORGE)
     }
     val waypoints = parseWaypoints(quest.waypointsJson)
+    val totalSteps = waypoints.size.coerceAtLeast(1)
     val nextClue = waypoints.getOrNull(quest.currentStep)?.clue
         ?.takeIf { it.isNotBlank() }
         ?: "Tap to open active quest & check in"
@@ -147,31 +201,36 @@ private fun ActiveQuestWidget(context: Context, quest: QuestEntity) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ShmandelColors.Surface)
-            .cornerRadius(16.dp)
+            .background(ImageProvider(R.drawable.widget_liquid_bg))
             .clickable(actionStartActivity(intent))
-            .padding(14.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "QUEST ACTIVE",
-            style = TextStyle(
-                color = ColorProvider(ShmandelColors.Accent),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-        )
-        Spacer(modifier = GlanceModifier.height(6.dp))
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassBadge(if (quest.fogOfWar) "Fog of War" else "Active Quest")
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Text(
+                text = "Step ${(quest.currentStep + 1).coerceAtMost(totalSteps)} of $totalSteps",
+                style = TextStyle(
+                    color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                    fontSize = 11.sp,
+                ),
+            )
+        }
+        Spacer(modifier = GlanceModifier.height(10.dp))
         Text(
             text = quest.title,
             maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(ShmandelColors.OnBackground),
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             ),
         )
-        Spacer(modifier = GlanceModifier.height(4.dp))
+        Spacer(modifier = GlanceModifier.height(3.dp))
         Text(
             text = nextClue,
             maxLines = 2,
@@ -180,6 +239,8 @@ private fun ActiveQuestWidget(context: Context, quest: QuestEntity) {
                 fontSize = 12.sp,
             ),
         )
+        Spacer(modifier = GlanceModifier.defaultWeight())
+        GlassCtaButton("Open quest")
     }
 }
 
@@ -192,37 +253,33 @@ private fun PartnerLockedWidget(context: Context, partnerName: String) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ShmandelColors.Surface)
-            .cornerRadius(16.dp)
+            .background(ImageProvider(R.drawable.widget_liquid_bg))
             .clickable(actionStartActivity(intent))
-            .padding(14.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "FORGE · DRAFT",
-            style = TextStyle(
-                color = ColorProvider(ShmandelColors.Accent),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-        )
-        Spacer(modifier = GlanceModifier.height(6.dp))
+        GlassBadge("Forge")
+        Spacer(modifier = GlanceModifier.height(10.dp))
         Text(
             text = "$partnerName locked in",
+            maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(ShmandelColors.OnBackground),
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             ),
         )
-        Spacer(modifier = GlanceModifier.height(4.dp))
+        Spacer(modifier = GlanceModifier.height(3.dp))
         Text(
-            text = "Tap to finish voting & lock in",
+            text = "Finish swiping and lock in to reveal your match.",
+            maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(ShmandelColors.OnSurfaceMuted),
                 fontSize = 12.sp,
             ),
         )
+        Spacer(modifier = GlanceModifier.defaultWeight())
+        GlassCtaButton("Finish voting")
     }
 }
 
@@ -239,13 +296,12 @@ private fun LatestRelicWidget(
     val caption = listOfNotNull(
         relic.u1Caption?.takeIf { it.isNotBlank() },
         relic.u2Caption?.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
+    ).joinToString(" / ")
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ShmandelColors.Surface)
-            .cornerRadius(16.dp)
+            .background(ImageProvider(R.drawable.widget_liquid_bg))
             .clickable(actionStartActivity(intent))
             .padding(10.dp),
     ) {
@@ -266,6 +322,7 @@ private fun LatestRelicWidget(
                 style = TextStyle(
                     color = ColorProvider(ShmandelColors.OnBackground),
                     fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                 ),
             )
         }
@@ -279,13 +336,13 @@ private fun WidgetThumb(bitmap: Bitmap?, modifier: GlanceModifier) {
             provider = ImageProvider(bitmap),
             contentDescription = "Relic thumbnail",
             contentScale = ContentScale.Crop,
-            modifier = modifier.cornerRadius(10.dp),
+            modifier = modifier.cornerRadius(16.dp),
         )
     } else {
         Box(
             modifier = modifier
                 .background(ShmandelColors.SurfaceVariant)
-                .cornerRadius(10.dp),
+                .cornerRadius(16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -301,22 +358,26 @@ private fun EmptyWidget(context: Context) {
     val intent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
-    Box(
+    Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ShmandelColors.Surface)
-            .cornerRadius(16.dp)
+            .background(ImageProvider(R.drawable.widget_liquid_bg))
             .clickable(actionStartActivity(intent))
-            .padding(14.dp),
-        contentAlignment = Alignment.Center,
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        GlassBadge("Shmandel")
+        Spacer(modifier = GlanceModifier.height(10.dp))
         Text(
-            text = "Shmandel · Tap to open Codex",
+            text = "Ready for your next moment",
             style = TextStyle(
-                color = ColorProvider(ShmandelColors.OnSurfaceMuted),
-                fontSize = 13.sp,
+                color = ColorProvider(ShmandelColors.OnBackground),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
             ),
         )
+        Spacer(modifier = GlanceModifier.defaultWeight())
+        GlassCtaButton("Open Codex")
     }
 }
 

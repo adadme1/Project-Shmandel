@@ -3,7 +3,6 @@ package com.shmandel.app.feature.codex
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,23 +16,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.shmandel.app.core.db.RelicEntity
+import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
+import com.shmandel.app.core.theme.liquidClickable
 import com.shmandel.app.feature.darkroom.DevelopingCard
 
 @Composable
@@ -49,50 +51,34 @@ fun CodexListScreen(
     val developing = relics.filter { it.status == "DEVELOPING" }
     val crystallized = relics.filter { it.status == "CRYSTALLIZED" }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ShmandelColors.Background),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
-                        Text(
-                            text = "Codex",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = ShmandelColors.OnBackground,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = when {
-                                crystallized.isEmpty() && developing.isEmpty() -> "Private darkroom archive"
-                                else -> "${crystallized.size} crystallized" +
-                                    if (developing.isNotEmpty()) ", ${developing.size} developing" else ""
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ShmandelColors.OnSurfaceMuted,
-                        )
-                    }
-                    Surface(
-                        onClick = onSync,
-                        enabled = !syncing,
+                    Text(
+                        text = "Codex",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = ShmandelColors.OnBackground,
+                    )
+                    LiquidGlass(
+                        modifier = Modifier.liquidClickable(enabled = !syncing, onClick = onSync),
                         shape = RoundedCornerShape(999.dp),
-                        color = ShmandelColors.Surface,
-                        border = BorderStroke(1.dp, ShmandelColors.Outline),
+                        tintAlpha = 0.50f,
                     ) {
                         Text(
-                            text = if (syncing) "Syncing" else "Refresh",
+                            text = if (syncing) "Syncing..." else "Refresh",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (syncing) ShmandelColors.OnSurfaceMuted else ShmandelColors.Accent,
+                            color = if (syncing) ShmandelColors.OnSurfaceMuted else ShmandelColors.OnBackground,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }
@@ -100,7 +86,7 @@ fun CodexListScreen(
             }
 
             if (developing.isNotEmpty()) {
-                itemsIndexed(developing, key = { _, r -> r.id }) { _, relic ->
+                items(developing, key = { it.id }) { relic ->
                     DevelopingCard(
                         relic = relic,
                         onRespondCapture = onRespondCapture,
@@ -110,28 +96,26 @@ fun CodexListScreen(
 
             if (crystallized.isEmpty() && developing.isEmpty()) {
                 item {
-                    Surface(
+                    LiquidGlass(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 24.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        color = ShmandelColors.Surface,
-                        border = BorderStroke(1.dp, ShmandelColors.Outline),
+                            .padding(top = 12.dp),
+                        shape = RoundedCornerShape(26.dp),
                     ) {
                         Column(
-                            modifier = Modifier.padding(28.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            ShmandelIcons.Shutter(color = ShmandelColors.Accent, size = 32.dp)
-                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Archive is empty",
+                                text = "No moments yet",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = ShmandelColors.OnBackground,
                             )
                             Text(
-                                text = "Tap the shutter below to expose the first double-blind frame.",
+                                text = "Tap the camera button to capture your first double-blind frame.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ShmandelColors.OnSurfaceMuted,
                             )
@@ -139,10 +123,9 @@ fun CodexListScreen(
                     }
                 }
             } else {
-                itemsIndexed(crystallized, key = { _, r -> r.id }) { index, relic ->
-                    CrystallizedRelicCard(
+                items(crystallized, key = { it.id }) { relic ->
+                    LiquidRelicCard(
                         relic = relic,
-                        rollNumber = crystallized.size - index,
                         mediaUrl = mediaUrl,
                         onClick = { onSelectRelic(relic) },
                     )
@@ -150,137 +133,106 @@ fun CodexListScreen(
             }
         }
 
-        // Tactile concentric camera-shutter button
+        // Luminous Liquid Glass Camera FAB
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 96.dp)
-                .size(64.dp)
+                .size(60.dp)
                 .clip(CircleShape)
-                .background(ShmandelColors.Surface)
-                .border(1.5.dp, ShmandelColors.Accent.copy(alpha = 0.65f), CircleShape)
-                .clickable(onClick = onNewCapture),
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            ShmandelColors.Accent.copy(alpha = 0.95f),
+                            ShmandelColors.Accent.copy(alpha = 0.72f),
+                        )
+                    )
+                )
+                .border(
+                    BorderStroke(
+                        1.dp,
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f))
+                        ),
+                    ),
+                    CircleShape,
+                )
+                .liquidClickable(onClick = onNewCapture),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .background(ShmandelColors.Accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                ShmandelIcons.Shutter(color = ShmandelColors.OnAccent, size = 24.dp)
-            }
+            ShmandelIcons.Camera(color = ShmandelColors.OnAccent, size = 23.dp)
         }
     }
 }
 
 @Composable
-private fun CrystallizedRelicCard(
+private fun LiquidRelicCard(
     relic: RelicEntity,
-    rollNumber: Int,
     mediaUrl: (String?) -> String?,
     onClick: () -> Unit,
 ) {
-    Surface(
+    LiquidGlass(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        color = ShmandelColors.Surface,
-        border = BorderStroke(1.dp, ShmandelColors.Outline),
+            .liquidClickable(onClick = onClick),
+        shape = RoundedCornerShape(26.dp),
+        tintAlpha = 0.48f,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = "RELIC #${rollNumber.toString().padStart(2, '0')}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ShmandelColors.Accent,
+                AsyncImage(
+                    model = mediaUrl(relic.u1Thumb),
+                    contentDescription = "First photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(0.80f)
+                        .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 8.dp, bottomEnd = 8.dp))
+                        .background(ShmandelColors.SurfaceVariant),
                 )
-                if (relic.lat != null && relic.lng != null) {
+                AsyncImage(
+                    model = mediaUrl(relic.u2Thumb),
+                    contentDescription = "Second photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(0.80f)
+                        .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 18.dp, bottomEnd = 18.dp))
+                        .background(ShmandelColors.SurfaceVariant),
+                )
+            }
+
+            val c1 = relic.u1Caption?.trim().orEmpty()
+            val c2 = relic.u2Caption?.trim().orEmpty()
+            if (c1.isNotEmpty() || c2.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(
-                        text = "%.3f, %.3f".format(relic.lat, relic.lng),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = c1,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ShmandelColors.OnBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = c2,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = ShmandelColors.OnSurfaceMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Dual contact-sheet portrait exposures
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DiptychFrame(
-                    imageUrl = mediaUrl(relic.u1Thumb),
-                    frameTag = "A",
-                    caption = relic.u1Caption,
-                    modifier = Modifier.weight(1f),
-                )
-                DiptychFrame(
-                    imageUrl = mediaUrl(relic.u2Thumb),
-                    frameTag = "B",
-                    caption = relic.u2Caption,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiptychFrame(
-    imageUrl: String?,
-    frameTag: String,
-    caption: String?,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.84f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(ShmandelColors.SurfaceVariant)
-                .border(1.dp, ShmandelColors.Outline, RoundedCornerShape(12.dp)),
-        ) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = "Exposure $frameTag",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(7.dp),
-                shape = RoundedCornerShape(6.dp),
-                color = ShmandelColors.Background.copy(alpha = 0.72f),
-            ) {
-                Text(
-                    text = frameTag,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ShmandelColors.OnBackground,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
-        val clean = caption?.trim().orEmpty()
-        if (clean.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(7.dp))
-            Text(
-                text = clean,
-                style = MaterialTheme.typography.bodySmall,
-                color = ShmandelColors.OnBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

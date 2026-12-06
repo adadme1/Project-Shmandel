@@ -10,12 +10,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -29,18 +26,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,31 +54,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import com.shmandel.app.core.db.RelicEntity
+import com.shmandel.app.core.network.ShmandelConfig
 import com.shmandel.app.core.theme.LiquidBackdrop
-import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.RedRoomBackdrop
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
 import com.shmandel.app.core.theme.ShmandelTheme
+import com.shmandel.app.core.theme.liquidClickable
 import com.shmandel.app.core.update.AppUpdater
 import com.shmandel.app.core.update.UpdateInfo
 import com.shmandel.app.feature.codex.CodexListScreen
-import com.shmandel.app.feature.codex.CodexMapScreen
 import com.shmandel.app.feature.codex.RelicDetailDialog
 import com.shmandel.app.feature.darkroom.CaptureScreen
 import com.shmandel.app.feature.forge.QuestScreen
 import com.shmandel.app.feature.forge.ResolverScreen
 import com.shmandel.app.feature.settings.SettingsDialog
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
 import com.shmandel.app.widget.ShmandelWidgetState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
     private var captureSource by mutableStateOf<String?>(null)
     private var showCapture by mutableStateOf(false)
     private var activeTab by mutableStateOf(TAB_CODEX)
+    private var vaultMode by mutableStateOf("deck")
     private var incomingMapQuery by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,11 +116,17 @@ class MainActivity : ComponentActivity() {
                 val lifecycleOwner = LocalLifecycleOwner.current
 
                 suspend fun doSync() {
+                    if (!ShmandelConfig.hasConfiguredToken) {
+                        errorMessage = null
+                        userName = null
+                        return
+                    }
                     errorMessage = runCatching { repo.syncAll() }.exceptionOrNull()?.let {
                         repo.formatApiError(it).take(160)
                     }
                     userName = repo.currentUserName
                 }
+
                 var selectedRelic by remember { mutableStateOf<RelicEntity?>(null) }
                 var preselectedSpotId by remember { mutableStateOf<String?>(null) }
                 var initialSyncDone by remember { mutableStateOf(false) }
@@ -185,7 +192,9 @@ class MainActivity : ComponentActivity() {
                     ) {
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                    repo.syncFcmToken(scope)
+                    if (ShmandelConfig.hasConfiguredToken) {
+                        repo.syncFcmToken(scope)
+                    }
                     scope.launch {
                         runCatching { AppUpdater.checkForUpdate(this@MainActivity) }
                             .onSuccess { availableUpdate = it }
@@ -196,16 +205,17 @@ class MainActivity : ComponentActivity() {
                     initialSyncDone = true
                 }
 
-                // Silent foreground poll every 45s while resumed, plus sync on resume (mirrors iOS).
                 LaunchedEffect(lifecycleOwner) {
                     lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         if (!initialSyncDone) {
                             delay(45_000L)
                         }
                         while (true) {
-                            runCatching { repo.syncAll() }.onSuccess {
-                                errorMessage = null
-                                userName = repo.currentUserName
+                            if (ShmandelConfig.hasConfiguredToken) {
+                                runCatching { repo.syncAll() }.onSuccess {
+                                    errorMessage = null
+                                    userName = repo.currentUserName
+                                }
                             }
                             delay(45_000L)
                         }
@@ -220,7 +230,7 @@ class MainActivity : ComponentActivity() {
                         selectedRelic = match
                         deepLinkOpenRelicId = null
                         deepLinkSyncAttempted = null
-                    } else if (deepLinkSyncAttempted != targetId) {
+                    } else if (deepLinkSyncAttempted != targetId && ShmandelConfig.hasConfiguredToken) {
                         deepLinkSyncAttempted = targetId
                         runCatching { repo.syncRelics() }
                     }
@@ -309,7 +319,6 @@ class MainActivity : ComponentActivity() {
                                 .statusBarsPadding()
                                 .navigationBarsPadding(),
                         ) {
-                            // Smooth spring-scale + crossfade tab transitions
                             AnimatedContent(
                                 targetState = activeTab,
                                 transitionSpec = {
@@ -321,11 +330,42 @@ class MainActivity : ComponentActivity() {
                                 label = "tabTransition",
                             ) { tab ->
                                 when (tab) {
-                                    TAB_CODEX -> CodexListScreen(
+                                    TAB_FORGE -> {
+                                        val quest = activeQuest
+                                        if (quest != null && preselectedSpotId == null) {
+                                            QuestScreen(
+                                                quest = quest,
+                                                repository = repo,
+                                                onSnapForQuest = { qId ->
+                                                    deepLinkCaptureRelicId = null
+                                                    captureQuestId = qId
+                                                    captureSource = null
+                                                    showCapture = true
+                                                },
+                                            )
+                                        } else {
+                                            ResolverScreen(
+                                                repository = repo,
+                                                preselectedSpotId = preselectedSpotId,
+                                                onClearPreselected = { preselectedSpotId = null },
+                                                onQuestMatched = {
+                                                    scope.launch { runCatching { repo.syncActiveQuest() } }
+                                                },
+                                            )
+                                        }
+                                    }
+
+                                    else -> CodexListScreen(
                                         relics = relics,
+                                        spots = spots,
                                         syncing = syncing,
                                         userName = userName,
                                         errorMessage = errorMessage,
+                                        vaultMode = vaultMode,
+                                        onVaultModeChange = { vaultMode = it },
+                                        repository = repo,
+                                        incomingMapQuery = incomingMapQuery,
+                                        onConsumeIncomingMapQuery = { incomingMapQuery = null },
                                         availableUpdate = availableUpdate?.takeIf { it.versionTag != dismissedUpdateTag },
                                         updateDownloading = updateDownloading,
                                         updateProgress = updateProgress,
@@ -355,40 +395,6 @@ class MainActivity : ComponentActivity() {
                                             showCapture = true
                                         },
                                         onSelectRelic = { selectedRelic = it },
-                                    )
-
-                                    TAB_FORGE -> {
-                                        val quest = activeQuest
-                                        if (quest != null && preselectedSpotId == null) {
-                                            QuestScreen(
-                                                quest = quest,
-                                                repository = repo,
-                                                onSnapForQuest = { qId ->
-                                                    deepLinkCaptureRelicId = null
-                                                    captureQuestId = qId
-                                                    captureSource = null
-                                                    showCapture = true
-                                                },
-                                            )
-                                        } else {
-                                            ResolverScreen(
-                                                repository = repo,
-                                                preselectedSpotId = preselectedSpotId,
-                                                onClearPreselected = { preselectedSpotId = null },
-                                                onQuestMatched = {
-                                                    scope.launch { runCatching { repo.syncActiveQuest() } }
-                                                },
-                                            )
-                                        }
-                                    }
-
-                                    TAB_MAP -> CodexMapScreen(
-                                        repository = repo,
-                                        relics = relics,
-                                        spots = spots,
-                                        incomingMapQuery = incomingMapQuery,
-                                        onConsumeIncomingMapQuery = { incomingMapQuery = null },
-                                        onSelectRelic = { selectedRelic = it },
                                         onAddSpotToDraft = { spot ->
                                             preselectedSpotId = spot.id
                                             activeTab = TAB_FORGE
@@ -397,12 +403,19 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            LiquidGlassDock(
+                            VelvetMedallionDock(
                                 activeTab = activeTab,
+                                hasPendingSpicy = hasIncomingSpicy,
                                 onSelectTab = { activeTab = it },
+                                onCapture = {
+                                    deepLinkCaptureRelicId = null
+                                    captureQuestId = null
+                                    captureSource = null
+                                    showCapture = true
+                                },
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                                    .padding(horizontal = 18.dp, vertical = 10.dp),
                             )
                         }
                     }
@@ -410,7 +423,10 @@ class MainActivity : ComponentActivity() {
                     if (showSettings) {
                         SettingsDialog(
                             repository = repo,
-                            onSynced = { userName = repo.currentUserName },
+                            onSynced = {
+                                userName = repo.currentUserName
+                                errorMessage = null
+                            },
                             onUpdateFound = { info ->
                                 dismissedUpdateTag = null
                                 availableUpdate = info
@@ -449,7 +465,8 @@ class MainActivity : ComponentActivity() {
             val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
             if (!shared.isNullOrEmpty()) {
                 showCapture = false
-                activeTab = TAB_MAP
+                activeTab = TAB_CODEX
+                vaultMode = "places"
                 incomingMapQuery = shared
                 return
             }
@@ -501,7 +518,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         val tab = intent?.getStringExtra(EXTRA_OPEN_TAB)
-        if (tab in listOf(TAB_CODEX, TAB_FORGE, TAB_MAP)) {
+        if (tab == TAB_MAP) {
+            showCapture = false
+            activeTab = TAB_CODEX
+            vaultMode = "places"
+        } else if (tab in listOf(TAB_CODEX, TAB_FORGE)) {
             showCapture = false
             activeTab = tab!!
         }
@@ -521,107 +542,170 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LiquidGlassDock(
+private fun VelvetMedallionDock(
     activeTab: String,
+    hasPendingSpicy: Boolean,
     onSelectTab: (String) -> Unit,
+    onCapture: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tabs = remember {
-        listOf(
-            MainActivity.TAB_CODEX to "Codex",
-            MainActivity.TAB_FORGE to "Forge",
-            MainActivity.TAB_MAP to "Map",
-        )
+    val dockColors = if (hasPendingSpicy) {
+        listOf(Color(0xFF330715), Color(0xFF1E040C))
+    } else {
+        listOf(Color(0xFF2B0F1E), Color(0xFF1D0813))
     }
-    val selectedIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
+    val borderBrush = Brush.verticalGradient(
+        listOf(
+            (if (hasPendingSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.ChampagneRose).copy(alpha = 0.48f),
+            ShmandelColors.Outline.copy(alpha = 0.55f),
+        )
+    )
+    val dockShape = RoundedCornerShape(30.dp)
 
-    LiquidGlass(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(66.dp),
-        shape = RoundedCornerShape(999.dp),
-        tintAlpha = 0.68f,
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(5.dp),
+                .fillMaxWidth()
+                .height(60.dp)
+                .shadow(16.dp, dockShape)
+                .clip(dockShape)
+                .background(Brush.verticalGradient(dockColors))
+                .border(BorderStroke(1.dp, borderBrush), dockShape)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val slotWidth = maxWidth / tabs.size
-            val lensOffset by animateDpAsState(
-                targetValue = slotWidth * selectedIndex,
-                animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                label = "liquidLensOffset",
+            DockPillTab(
+                tabId = MainActivity.TAB_CODEX,
+                label = "Vault",
+                selected = activeTab != MainActivity.TAB_FORGE,
+                hasPendingSpicy = hasPendingSpicy,
+                onClick = { onSelectTab(MainActivity.TAB_CODEX) },
+                modifier = Modifier.weight(1f),
             )
+            Spacer(modifier = Modifier.width(78.dp))
+            DockPillTab(
+                tabId = MainActivity.TAB_FORGE,
+                label = "Tonight",
+                selected = activeTab == MainActivity.TAB_FORGE,
+                hasPendingSpicy = hasPendingSpicy,
+                onClick = { onSelectTab(MainActivity.TAB_FORGE) },
+                modifier = Modifier.weight(1f),
+            )
+        }
 
-            // Sliding Liquid Glass Lens behind active tab
+        Box(
+            modifier = Modifier
+                .offset(y = (-12).dp)
+                .size(if (hasPendingSpicy) 66.dp else 58.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (hasPendingSpicy) {
+                Box(
+                    modifier = Modifier
+                        .size(66.dp)
+                        .clip(CircleShape)
+                        .background(ShmandelColors.SpicyAccent.copy(alpha = 0.30f)),
+                )
+            }
+            val medallionBrush = Brush.linearGradient(
+                if (hasPendingSpicy) {
+                    listOf(ShmandelColors.SpicyAccentGlow, ShmandelColors.SpicyAccent, ShmandelColors.SpicyAccentDeep)
+                } else {
+                    listOf(ShmandelColors.AccentGlow, ShmandelColors.Accent, ShmandelColors.AccentDeep)
+                }
+            )
             Box(
                 modifier = Modifier
-                    .offset(x = lensOffset)
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.20f),
-                                Color.White.copy(alpha = 0.08f),
-                            )
-                        )
-                    )
-                    .border(
-                        BorderStroke(
-                            0.8.dp,
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.36f),
-                                    Color.White.copy(alpha = 0.06f),
-                                )
-                            ),
-                        ),
-                        RoundedCornerShape(999.dp),
-                    ),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
+                    .size(58.dp)
+                    .shadow(12.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(medallionBrush)
+                    .border(1.3.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.78f), CircleShape)
+                    .liquidClickable(onClick = onCapture),
+                contentAlignment = Alignment.Center,
             ) {
-                tabs.forEach { (tabId, label) ->
-                    val selected = activeTab == tabId
-                    val color by animateColorAsState(
-                        targetValue = if (selected) ShmandelColors.OnBackground else ShmandelColors.OnSurfaceMuted,
-                        animationSpec = tween(180),
-                        label = "tabColor",
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelectTab(tabId) },
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        when (tabId) {
-                            MainActivity.TAB_CODEX -> ShmandelIcons.Codex(color = color, size = 19.dp)
-                            MainActivity.TAB_FORGE -> ShmandelIcons.Forge(color = color, size = 19.dp)
-                            else -> ShmandelIcons.MapPin(color = color, size = 19.dp)
-                        }
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = color,
-                        )
-                    }
+                if (hasPendingSpicy) {
+                    ShmandelIcons.Flame(color = ShmandelColors.SpicyOnAccent, size = 24.dp)
+                } else {
+                    ShmandelIcons.Camera(color = ShmandelColors.OnAccent, size = 24.dp)
                 }
             }
+            if (hasPendingSpicy) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(ShmandelColors.ChampagneRose)
+                        .border(1.5.dp, ShmandelColors.SpicyAccentDeep, CircleShape),
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun DockPillTab(
+    tabId: String,
+    label: String,
+    selected: Boolean,
+    hasPendingSpicy: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fg by animateColorAsState(
+        targetValue = when {
+            selected -> ShmandelColors.OnBackground
+            hasPendingSpicy -> ShmandelColors.SpicyTextMuted
+            else -> ShmandelColors.OnSurfaceMuted
+        },
+        animationSpec = tween(180),
+        label = "dockFg",
+    )
+    val pillShape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .height(46.dp)
+            .clip(pillShape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    ShmandelColors.SurfaceElevated.copy(alpha = 0.96f),
+                                    ShmandelColors.AccentDeep.copy(alpha = 0.45f),
+                                )
+                            )
+                        )
+                        .border(0.9.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.48f), pillShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (tabId == MainActivity.TAB_CODEX) {
+            ShmandelIcons.Heart(color = fg, size = 16.dp, filled = selected)
+        } else {
+            ShmandelIcons.Forge(color = fg, size = 16.dp)
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+        )
     }
 }

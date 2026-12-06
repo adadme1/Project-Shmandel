@@ -91,7 +91,7 @@ fun WidgetStatusPill(
     val textColor = when {
         spicy -> ShmandelColors.SpicyOnAccent
         highlighted -> ShmandelColors.OnAccent
-        else -> ShmandelColors.Accent
+        else -> ShmandelColors.ChampagneRose
     }
     Box(
         modifier = GlanceModifier
@@ -292,7 +292,7 @@ fun PolaroidPrintCard(
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.OnAccent),
+                        color = ColorProvider(ShmandelColors.SatinPaperInk),
                         fontSize = 8.5.sp,
                         fontFamily = FontFamily.Serif,
                         fontStyle = FontStyle.Italic,
@@ -307,7 +307,7 @@ fun PolaroidPrintCard(
                     text = dateStamp,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.SurfaceElevated),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyTextMuted else ShmandelColors.SatinPaperMuted),
                         fontSize = 7.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -332,7 +332,7 @@ fun QuestProgressBar(currentStep: Int, totalSteps: Int) {
                 modifier = GlanceModifier
                     .defaultWeight()
                     .height(if (idx == clamped) 5.dp else 3.5.dp)
-                    .background(if (activeOrDone) ShmandelColors.Accent else ShmandelColors.Outline)
+                    .background(if (activeOrDone) ShmandelColors.AccentGlow else ShmandelColors.Outline)
                     .cornerRadius(999.dp),
             ) {}
             if (idx < count - 1) {

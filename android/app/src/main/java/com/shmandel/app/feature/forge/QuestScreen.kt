@@ -49,7 +49,11 @@ import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.network.ShmandelRepository
 import com.shmandel.app.core.network.parseWaypoints
 import com.shmandel.app.core.theme.LiquidGlass
+import com.shmandel.app.core.theme.SectionEyebrow
 import com.shmandel.app.core.theme.ShmandelColors
+import com.shmandel.app.core.theme.VelvetAccentButton
+import com.shmandel.app.core.theme.VelvetGlassButton
+import com.shmandel.app.core.theme.WaxSealBadge
 import com.shmandel.app.core.theme.liquidClickable
 import kotlinx.coroutines.launch
 
@@ -154,18 +158,9 @@ fun QuestScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LiquidGlass(
-                        shape = RoundedCornerShape(999.dp),
-                        tintAlpha = 0.45f,
-                        highlighted = true,
-                    ) {
-                        Text(
-                            text = if (quest.fogOfWar) "Fog of War" else "Active quest",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ShmandelColors.Accent,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
-                    }
+                    WaxSealBadge(
+                        text = if (quest.fogOfWar) "Mystery Trail" else "Active Rendezvous",
+                    )
                     Text(
                         text = "Step ${(quest.currentStep + 1).coerceAtMost(totalSteps)} of $totalSteps",
                         style = MaterialTheme.typography.labelMedium,
@@ -194,13 +189,15 @@ fun QuestScreen(
                             .clip(RoundedCornerShape(999.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(ShmandelColors.Accent.copy(alpha = 0.7f), ShmandelColors.Accent)
+                                    listOf(ShmandelColors.AccentGlow, ShmandelColors.ChampagneRose)
                                 )
                             ),
                     )
                 }
             }
         }
+
+        SectionEyebrow("Candlelit Trail")
 
         // Glass Waypoints
         waypoints.forEach { wp ->
@@ -299,69 +296,32 @@ fun QuestScreen(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Liquid Capsule Actions
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                ShmandelColors.Accent.copy(alpha = 0.96f),
-                                ShmandelColors.Accent.copy(alpha = 0.74f),
+            VelvetAccentButton(
+                text = if (checkingIn) "Checking Proximity..." else "Arrive & Check In (< 150m)",
+                enabled = !checkingIn && quest.status != "COMPLETED",
+                onClick = {
+                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (fine || coarse) {
+                        performOneShotCheckin()
+                    } else {
+                        permissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
                             )
                         )
-                    )
-                    .border(
-                        BorderStroke(
-                            1.dp,
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.1f))
-                            ),
-                        ),
-                        RoundedCornerShape(999.dp),
-                    )
-                    .liquidClickable(enabled = !checkingIn && quest.status != "COMPLETED") {
-                        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        if (fine || coarse) {
-                            performOneShotCheckin()
-                        } else {
-                            permissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                )
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (checkingIn) "Checking in..." else "Check in (< 150m)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ShmandelColors.OnAccent,
-                )
-            }
+                    }
+                },
+            )
 
-            LiquidGlass(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .liquidClickable { onSnapForQuest(quest.id) },
-                shape = RoundedCornerShape(999.dp),
-                tintAlpha = 0.48f,
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Take quest photo",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ShmandelColors.OnBackground,
-                    )
-                }
-            }
+            VelvetGlassButton(
+                text = "Capture Rendezvous Keepsake",
+                textColor = ShmandelColors.ChampagneRose,
+                onClick = { onSnapForQuest(quest.id) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

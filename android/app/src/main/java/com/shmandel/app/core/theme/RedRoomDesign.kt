@@ -8,18 +8,19 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -30,11 +31,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
-import com.shmandel.app.R
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -42,13 +42,16 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Breathing darkroom-safelight backdrop for Red Room mode.
+ * Velvet Rouge Red Room backdrop: deep crimson-obsidian velvet + breathing scarlet candlelight glows
+ * + diagonal crimson silk sheen.
  */
 @Composable
 fun RedRoomBackdrop(modifier: Modifier = Modifier) {
-    val bg = ShmandelColors.Background
-    val spicySurface = ShmandelColors.SpicySurface
+    val top = Color(0xFF26040D)
+    val mid = ShmandelColors.SpicySurface
+    val bottom = Color(0xFF0B0104)
     val spicyAccent = ShmandelColors.SpicyAccent
+    val spicyGlow = ShmandelColors.SpicyAccentGlow
     val spicyDeep = ShmandelColors.SpicyAccentDeep
 
     val transition = rememberInfiniteTransition(label = "redRoomBackdrop")
@@ -65,72 +68,78 @@ fun RedRoomBackdrop(modifier: Modifier = Modifier) {
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5600, easing = LinearEasing),
+            animation = tween(durationMillis = 6200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "redFlickerPhase",
     )
 
-    val zoom = 1.14f + 0.05f * sin(driftPhase)
-    val panX = 26f * cos(driftPhase)
-    val panY = 20f * sin(driftPhase * 0.5f)
-    val safelightPulse = 0.22f + 0.08f * sin(flickerPhase)
+    val crimsonPulse = 0.24f + 0.08f * sin(flickerPhase)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(spicySurface),
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.bg_redroom),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
-                    translationX = panX
-                    translationY = panY
-                }
-                .blur(10.dp),
-        )
-
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        bg.copy(alpha = 0.58f),
-                        spicySurface.copy(alpha = 0.42f),
-                        bg.copy(alpha = 0.72f),
-                    )
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(top, mid, bottom),
+                    start = Offset.Zero,
+                    end = Offset(1200f, 2200f),
                 )
-            )
+            ),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             val c1 = Offset(
-                x = size.width * (0.76f + 0.08f * cos(flickerPhase)),
-                y = size.height * (0.18f + 0.05f * sin(driftPhase)),
+                x = size.width * (0.78f + 0.07f * cos(flickerPhase)),
+                y = size.height * (0.18f + 0.04f * sin(driftPhase)),
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(spicyAccent.copy(alpha = safelightPulse), Color.Transparent),
+                    colors = listOf(
+                        spicyAccent.copy(alpha = crimsonPulse),
+                        spicyGlow.copy(alpha = crimsonPulse * 0.30f),
+                        Color.Transparent,
+                    ),
                     center = c1,
-                    radius = size.width * 0.78f,
+                    radius = size.width * 0.86f,
                 ),
-                radius = size.width * 0.78f,
+                radius = size.width * 0.86f,
                 center = c1,
             )
             val c2 = Offset(
-                x = size.width * (0.20f + 0.08f * sin(driftPhase)),
-                y = size.height * (0.82f + 0.05f * cos(flickerPhase)),
+                x = size.width * (0.20f + 0.07f * sin(driftPhase)),
+                y = size.height * (0.80f + 0.04f * cos(flickerPhase)),
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(spicyDeep.copy(alpha = safelightPulse * 1.15f), Color.Transparent),
+                    colors = listOf(spicyDeep.copy(alpha = crimsonPulse * 1.25f), Color.Transparent),
                     center = c2,
-                    radius = size.width * 0.74f,
+                    radius = size.width * 0.78f,
                 ),
-                radius = size.width * 0.74f,
+                radius = size.width * 0.78f,
                 center = c2,
+            )
+
+            val drape = Path().apply {
+                moveTo(-size.width * 0.1f, size.height * 0.34f)
+                cubicTo(
+                    size.width * 0.34f, size.height * 0.22f,
+                    size.width * 0.68f, size.height * 0.74f,
+                    size.width * 1.1f, size.height * 0.66f,
+                )
+            }
+            drawPath(
+                path = drape,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        spicyGlow.copy(alpha = 0.09f),
+                        spicyAccent.copy(alpha = 0.05f),
+                        Color.Transparent,
+                    ),
+                    start = Offset(0f, size.height * 0.3f),
+                    end = Offset(size.width, size.height * 0.7f),
+                ),
+                style = Stroke(width = 115.dp.toPx(), cap = StrokeCap.Round),
             )
         }
     }
@@ -614,13 +623,13 @@ private fun DrawScope.drawSharpPetal(
 }
 
 /**
- * Deep oxblood translucent glass card with crimson seal texture, specular rim, and thorny vines overlay.
+ * Deep obsidian-crimson velvet glass card with glowing scarlet silk rim and thorny vines overlay.
  */
 @Composable
 fun RedRoomGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
-    tintAlpha: Float = 0.72f,
+    shape: Shape = RoundedCornerShape(26.dp),
+    tintAlpha: Float = 0.84f,
     highlighted: Boolean = true,
     vineIntensity: Float = 0.85f,
     animatedVines: Boolean = true,
@@ -629,42 +638,36 @@ fun RedRoomGlassCard(
     val rimBrush = Brush.linearGradient(
         colors = if (highlighted) {
             listOf(
-                ShmandelColors.SpicyAccent.copy(alpha = 0.82f),
-                ShmandelColors.SpicyAccentGlow.copy(alpha = 0.25f),
-                ShmandelColors.SpicyAccentDeep.copy(alpha = 0.58f),
+                ShmandelColors.SpicyAccentGlow.copy(alpha = 0.72f),
+                ShmandelColors.SpicyAccent.copy(alpha = 0.85f),
+                ShmandelColors.ChampagneRose.copy(alpha = 0.34f),
             )
         } else {
             listOf(
-                ShmandelColors.SpicyOutline.copy(alpha = 0.75f),
-                ShmandelColors.SpicyAccent.copy(alpha = 0.18f),
-                ShmandelColors.SpicyOutline.copy(alpha = 0.45f),
+                ShmandelColors.SpicyOutline.copy(alpha = 0.82f),
+                ShmandelColors.SpicyAccent.copy(alpha = 0.24f),
+                ShmandelColors.SpicyOutline.copy(alpha = 0.50f),
             )
         },
         start = Offset.Zero,
-        end = Offset(600f, 600f),
+        end = Offset(700f, 700f),
     )
-    val sheenBrush = Brush.verticalGradient(
+    val sheenBrush = Brush.linearGradient(
         colors = listOf(
-            ShmandelColors.SpicyAccentGlow.copy(alpha = if (highlighted) 0.14f else 0.08f),
-            ShmandelColors.SpicySurfaceElevated.copy(alpha = 0.12f),
-            Color.Transparent,
+            ShmandelColors.SpicySurfaceElevated.copy(alpha = 0.68f),
+            ShmandelColors.SpicyAccent.copy(alpha = 0.14f),
+            Color.Black.copy(alpha = 0.30f),
         ),
+        start = Offset.Zero,
+        end = Offset(600f, 800f),
     )
     Box(
         modifier = modifier
             .clip(shape)
             .background(ShmandelColors.SpicySurface.copy(alpha = tintAlpha))
             .background(sheenBrush)
-            .border(BorderStroke(1.dp, rimBrush), shape),
+            .border(BorderStroke(1.1.dp, rimBrush), shape),
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.redroom_seal_bg),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .alpha(0.16f),
-        )
         Box(modifier = Modifier.matchParentSize()) {
             RedRoomVinesOverlay(
                 intensity = vineIntensity,
@@ -672,5 +675,79 @@ fun RedRoomGlassCard(
             )
         }
         content()
+    }
+}
+
+/**
+ * Sheer-crimson silk & diagonal lace-weave veil over blurred spicy photos.
+ */
+@Composable
+fun RedRoomSilkVeilOverlay(
+    modifier: Modifier = Modifier,
+    subtitle: String = "Hold to part the velvet",
+    compact: Boolean = false,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        ShmandelColors.SpicySurface.copy(alpha = 0.62f),
+                        ShmandelColors.SpicySurfaceElevated.copy(alpha = 0.46f),
+                        Color.Black.copy(alpha = 0.62f),
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val step = (if (compact) 16 else 22).dp.toPx()
+            var x = -size.height
+            while (x < size.width + size.height) {
+                drawLine(
+                    color = ShmandelColors.SpicyAccentGlow.copy(alpha = 0.09f),
+                    start = Offset(x, 0f),
+                    end = Offset(x + size.height, size.height),
+                    strokeWidth = 0.8.dp.toPx(),
+                )
+                x += step
+            }
+        }
+        androidx.compose.foundation.layout.Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 44.dp else 62.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(ShmandelColors.SpicySurface.copy(alpha = 0.86f))
+                    .border(2.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.65f), androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                ShmandelIcons.Flame(
+                    color = ShmandelColors.ChampagneRose,
+                    size = if (compact) 18.dp else 24.dp,
+                )
+            }
+            if (!compact && subtitle.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(ShmandelColors.SpicySurface.copy(alpha = 0.86f))
+                        .border(0.9.dp, ShmandelColors.SpicyAccentGlow.copy(alpha = 0.48f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = subtitle,
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 13.sp,
+                        color = ShmandelColors.OnBackground,
+                    )
+                }
+            }
+        }
     }
 }

@@ -8,10 +8,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -52,14 +49,20 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
+import com.shmandel.app.core.theme.RedRoomSilkVeilOverlay
 import com.shmandel.app.core.theme.ShmandelColors
+import com.shmandel.app.core.theme.WaxSealBadge
+import com.shmandel.app.core.theme.liquidClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -97,7 +100,10 @@ fun RelicCardDeck(
     frame1BlurUrl: String? = null,
     frame2BlurUrl: String? = null,
     isSpicy: Boolean = false,
-    maxHeight: Dp = 360.dp,
+    caption1: String? = null,
+    caption2: String? = null,
+    dateText: String? = null,
+    maxHeight: Dp = 380.dp,
     allowSwipe: Boolean = true,
     interactiveReveal: Boolean = false,
     externalRevealed: Boolean = false,
@@ -156,19 +162,19 @@ fun RelicCardDeck(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val deckPadH = 16.dp
-            val deckPadTop = 10.dp
-            val deckPadBottom = 18.dp
-            val indicatorReserve = if (allowSwipe) 36.dp else 0.dp
+            val deckPadH = 14.dp
+            val deckPadTop = 8.dp
+            val deckPadBottom = 14.dp
+            val indicatorReserve = if (allowSwipe) 54.dp else 0.dp
             val availW = (maxWidth - deckPadH * 2).coerceAtLeast(120.dp)
-            val availH = (maxHeight - deckPadTop - deckPadBottom - indicatorReserve).coerceAtLeast(130.dp)
+            val availH = (maxHeight - deckPadTop - deckPadBottom - indicatorReserve).coerceAtLeast(140.dp)
             val frameW = minOf(availW, availH * animatedRatio)
             val frameH = frameW / animatedRatio
 
             val swipeThresholdPx by rememberUpdatedState(with(density) { 78.dp.toPx() })
             val tossDistancePx by rememberUpdatedState(with(density) { minOf(frameW * 0.62f, 200.dp).toPx() })
             val maxDragPx by rememberUpdatedState(with(density) { (frameW * 0.9f).toPx() })
-            val restOffsetXPx = with(density) { 12.dp.toPx() }
+            val restOffsetXPx = with(density) { 11.dp.toPx() }
             val restOffsetYPx = with(density) { 6.dp.toPx() }
             val touchSlop = viewConfiguration.touchSlop
 
@@ -200,7 +206,7 @@ fun RelicCardDeck(
                         val pointerId = down.id
                         var totalDx = 0f
                         var totalDy = 0f
-                        var mode = 0 // 0 = undecided, 1 = swiping, 2 = hold-reveal
+                        var mode = 0
                         val holdJob = if (isSpicy && interactiveReveal) {
                             scope.launch {
                                 delay(120L)
@@ -274,7 +280,7 @@ fun RelicCardDeck(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -284,15 +290,18 @@ fun RelicCardDeck(
                     contentAlignment = Alignment.Center,
                 ) {
                     val dragProgress = (abs(dragX.value) / swipeThresholdPx).coerceIn(0f, 1f)
-                    val restingTilt = if (frontIndex == 0) 5.5f else -5.5f
+                    val restingTilt = if (frontIndex == 0) 4.8f else -4.8f
                     val restingX = if (frontIndex == 0) restOffsetXPx else -restOffsetXPx
                     val cardShape = RoundedCornerShape(18.dp)
+                    val innerShape = RoundedCornerShape(12.dp)
 
                     listOf(0, 1).forEach { idx ->
                         key(idx) {
                             val isFront = idx == frontIndex
                             val fullUrl = if (idx == 0) frame1Url else frame2Url
                             val blurUrl = if (idx == 0) frame1BlurUrl else frame2BlurUrl
+                            val activeCaption = (if (idx == 0) caption1 else caption2)?.trim().orEmpty()
+
                             val onFullSuccess: (AsyncImagePainter.State.Success) -> Unit = { state ->
                                 extractClampedAspectRatio(state)?.let { ratio ->
                                     if (idx == 0) ratio1 = ratio else ratio2 = ratio
@@ -309,13 +318,14 @@ fun RelicCardDeck(
                             }
 
                             val rimColor = when {
-                                isSpicy && isFront -> ShmandelColors.SpicyAccent.copy(alpha = 0.72f)
+                                isSpicy && isFront -> ShmandelColors.SpicyAccentGlow.copy(alpha = 0.72f)
                                 isSpicy -> ShmandelColors.SpicyOutline.copy(alpha = 0.85f)
-                                isFront -> Color.White.copy(alpha = 0.30f)
-                                else -> Color.White.copy(alpha = 0.16f)
+                                isFront -> ShmandelColors.ChampagneRose.copy(alpha = 0.85f)
+                                else -> ShmandelColors.ChampagneRose.copy(alpha = 0.35f)
                             }
+                            val frameBg = if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.SatinPaper
 
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .zIndex(if (isFront) 1f else 0f)
                                     .size(frameW, frameH)
@@ -340,144 +350,138 @@ fun RelicCardDeck(
                                         clip = false
                                     }
                                     .clip(cardShape)
-                                    .background(
-                                        if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.SurfaceVariant,
-                                    )
-                                    .border(1.dp, rimColor, cardShape),
+                                    .background(frameBg)
+                                    .border(if (isFront) 1.15.dp else 0.8.dp, rimColor, cardShape)
+                                    .padding(9.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (!isSpicy) {
-                                    AsyncImage(
-                                        model = fullUrl,
-                                        contentDescription = "Frame ${idx + 1}",
-                                        contentScale = ContentScale.Crop,
-                                        onSuccess = onFullSuccess,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                    if (!isFront) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(Color.Black.copy(alpha = 0.24f * (1f - dragProgress))),
-                                        )
-                                    }
-                                } else if (interactiveReveal) {
-                                    // Pre-load full photo underneath so hold-to-reveal is instantaneous.
-                                    AsyncImage(
-                                        model = fullUrl,
-                                        contentDescription = "Frame ${idx + 1}",
-                                        contentScale = ContentScale.Crop,
-                                        onSuccess = onFullSuccess,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .alpha(if (isFront && effectiveRevealed) 1f else 0f),
-                                    )
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = !(isFront && effectiveRevealed),
-                                        enter = fadeIn(tween(80)),
-                                        exit = fadeOut(tween(200)),
-                                        modifier = Modifier.fillMaxSize(),
-                                    ) {
-                                        Box(
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .clip(innerShape)
+                                        .border(
+                                            0.75.dp,
+                                            (if (isSpicy) ShmandelColors.SpicyOutline else ShmandelColors.SatinPaperInk)
+                                                .copy(alpha = 0.16f),
+                                            innerShape,
+                                        ),
+                                ) {
+                                    if (!isSpicy) {
+                                        AsyncImage(
+                                            model = fullUrl,
+                                            contentDescription = "Frame ${idx + 1}",
+                                            contentScale = ContentScale.Crop,
+                                            onSuccess = onFullSuccess,
                                             modifier = Modifier.fillMaxSize(),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            AsyncImage(
-                                                model = blurUrl,
-                                                contentDescription = "Sealed Frame ${idx + 1}",
-                                                contentScale = ContentScale.Crop,
-                                                onSuccess = onBlurSuccess,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .blur(22.dp),
-                                            )
+                                        )
+                                        if (!isFront) {
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .background(
-                                                        ShmandelColors.SpicySurface.copy(
-                                                            alpha = if (isFront) 0.56f else 0.72f,
-                                                        ),
-                                                    ),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                if (isFront) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(999.dp))
-                                                            .background(ShmandelColors.SpicyAccentDeep.copy(alpha = 0.90f))
-                                                            .border(
-                                                                1.dp,
-                                                                ShmandelColors.SpicyAccent.copy(alpha = 0.7f),
-                                                                RoundedCornerShape(999.dp),
-                                                            )
-                                                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = "HOLD TO REVEAL",
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = ShmandelColors.SpicyOnAccent,
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                                    .background(ShmandelColors.Background.copy(alpha = 0.26f * (1f - dragProgress))),
+                                            )
                                         }
-                                    }
-                                } else {
-                                    AsyncImage(
-                                        model = blurUrl,
-                                        contentDescription = "Red Room Frame ${idx + 1}",
-                                        contentScale = ContentScale.Crop,
-                                        onSuccess = onBlurSuccess,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .blur(12.dp),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        ShmandelColors.SpicySurface.copy(alpha = if (isFront) 0.56f else 0.72f),
-                                                        ShmandelColors.Background.copy(alpha = if (isFront) 0.64f else 0.78f),
-                                                        ShmandelColors.SpicySurface.copy(alpha = if (isFront) 0.56f else 0.72f),
-                                                    ),
-                                                ),
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (isFront) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.padding(horizontal = 16.dp),
-                                            ) {
-                                                Box(
+                                    } else if (interactiveReveal) {
+                                        AsyncImage(
+                                            model = fullUrl,
+                                            contentDescription = "Frame ${idx + 1}",
+                                            contentScale = ContentScale.Crop,
+                                            onSuccess = onFullSuccess,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .alpha(if (isFront && effectiveRevealed) 1f else 0f),
+                                        )
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = !(isFront && effectiveRevealed),
+                                            enter = fadeIn(tween(80)),
+                                            exit = fadeOut(tween(200)),
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            Box(modifier = Modifier.fillMaxSize()) {
+                                                AsyncImage(
+                                                    model = blurUrl,
+                                                    contentDescription = "Sealed Frame ${idx + 1}",
+                                                    contentScale = ContentScale.Crop,
+                                                    onSuccess = onBlurSuccess,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(ShmandelColors.SpicyAccentDeep.copy(alpha = 0.90f))
-                                                        .border(
-                                                            1.dp,
-                                                            ShmandelColors.SpicyAccent.copy(alpha = 0.7f),
-                                                            RoundedCornerShape(999.dp),
-                                                        )
-                                                        .padding(horizontal = 14.dp, vertical = 5.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "RED ROOM",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = ShmandelColors.SpicyOnAccent,
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "Hold inside to reveal",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = ShmandelColors.SpicyOnAccent.copy(alpha = 0.85f),
-                                                    textAlign = TextAlign.Center,
+                                                        .fillMaxSize()
+                                                        .blur(20.dp),
+                                                )
+                                                RedRoomSilkVeilOverlay(
+                                                    subtitle = if (isFront) "Hold to part the velvet" else "",
+                                                    compact = !isFront,
                                                 )
                                             }
+                                        }
+                                    } else {
+                                        AsyncImage(
+                                            model = blurUrl,
+                                            contentDescription = "Red Room Frame ${idx + 1}",
+                                            contentScale = ContentScale.Crop,
+                                            onSuccess = onBlurSuccess,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .blur(12.dp),
+                                        )
+                                        RedRoomSilkVeilOverlay(
+                                            subtitle = if (isFront) "After Dark · Open to unveil" else "",
+                                            compact = !isFront,
+                                        )
+                                    }
+
+                                    if (isFront) {
+                                        WaxSealBadge(
+                                            text = if (isSpicy) "Red Room" else if (idx == 0) "Half I" else "Half II",
+                                            spicy = isSpicy,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp),
+                                        )
+                                    }
+                                }
+
+                                if (caption1 != null || caption2 != null || dateText != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 3.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        val noteText = when {
+                                            isSpicy && !effectiveRevealed -> "Whisper sealed after dark..."
+                                            activeCaption.isNotEmpty() -> "“$activeCaption”"
+                                            isSpicy -> "Kept behind silk"
+                                            else -> "Velvet keepsake"
+                                        }
+                                        val noteColor = when {
+                                            isSpicy && effectiveRevealed -> ShmandelColors.OnBackground
+                                            isSpicy -> ShmandelColors.SpicyTextMuted
+                                            activeCaption.isNotEmpty() -> ShmandelColors.SatinPaperInk
+                                            else -> ShmandelColors.SatinPaperMuted
+                                        }
+                                        Text(
+                                            text = noteText,
+                                            fontFamily = FontFamily.Serif,
+                                            fontStyle = FontStyle.Italic,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            color = noteColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (!dateText.isNullOrBlank()) {
+                                            Text(
+                                                text = dateText,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 9.5.sp,
+                                                color = if (isSpicy) ShmandelColors.SpicyTextMuted else ShmandelColors.SatinPaperMuted,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(start = 6.dp),
+                                            )
                                         }
                                     }
                                 }
@@ -487,44 +491,77 @@ fun RelicCardDeck(
                 }
 
                 if (allowSwipe) {
+                    val chipBg = if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.Surface
+                    val chipRim = (if (isSpicy) ShmandelColors.SpicyOutline else ShmandelColors.ChampagneRose).copy(alpha = 0.42f)
+
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                (if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.Surface)
-                                    .copy(alpha = 0.72f),
-                            )
-                            .border(
-                                width = 0.8.dp,
-                                color = if (isSpicy) ShmandelColors.SpicyOutline else Color.White.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(999.dp),
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { commitFlip(-1f) },
-                            )
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val activeColor = if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent
-                        val idleColor = Color.White.copy(alpha = 0.28f)
-                        listOf(0, 1).forEach { dotIdx ->
-                            val active = dotIdx == frontIndex
-                            Box(
-                                modifier = Modifier
-                                    .height(6.dp)
-                                    .width(if (active) 16.dp else 6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (active) activeColor else idleColor),
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(chipBg.copy(alpha = 0.90f))
+                                .border(0.9.dp, chipRim, CircleShape)
+                                .liquidClickable { commitFlip(1f) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "‹",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ShmandelColors.ChampagneRose,
                             )
                         }
-                        Text(
-                            text = "${frontIndex + 1} / 2 · Swipe",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ShmandelColors.OnSurfaceMuted,
-                        )
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(chipBg.copy(alpha = 0.88f))
+                                .border(0.8.dp, chipRim, RoundedCornerShape(999.dp))
+                                .liquidClickable { commitFlip(-1f) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val activeColor = if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.AccentGlow
+                            val idleColor = ShmandelColors.ChampagneRose.copy(alpha = 0.28f)
+                            listOf(0, 1).forEach { dotIdx ->
+                                val active = dotIdx == frontIndex
+                                Box(
+                                    modifier = Modifier
+                                        .height(6.dp)
+                                        .width(if (active) 18.dp else 6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) activeColor else idleColor),
+                                )
+                            }
+                            Text(
+                                text = if (frontIndex == 0) "Half I" else "Half II",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.sp,
+                                color = ShmandelColors.ChampagneRose,
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(chipBg.copy(alpha = 0.90f))
+                                .border(0.9.dp, chipRim, CircleShape)
+                                .liquidClickable { commitFlip(-1f) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "›",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ShmandelColors.ChampagneRose,
+                            )
+                        }
                     }
                 }
             }

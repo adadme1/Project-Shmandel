@@ -16,21 +16,67 @@ object ShmandelConfig {
     private var appContext: Context? = null
 
     fun init(context: Context) {
-        appContext = context.applicationContext
+        val ctx = context.applicationContext
+        appContext = ctx
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = p.getString(KEY_TOKEN, null)?.trim().orEmpty()
+        if (saved == "dev-token-u1" || saved == "dev-token-u2") {
+            p.edit().remove(KEY_TOKEN).apply()
+        }
     }
 
     private val prefs get() = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    fun normalizeBaseUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return "https://app.yassuo.uk/"
+        val withScheme = if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+        return if (withScheme.endsWith("/")) withScheme else "$withScheme/"
+    }
+
+    fun normalizeToken(raw: String): String {
+        val trimmed = raw.trim()
+        val stripped = if (trimmed.startsWith("Bearer ", ignoreCase = true)) {
+            trimmed.substring(7).trim()
+        } else {
+            trimmed
+        }
+        return stripped.filterNot { it == '\n' || it == '\r' || it == ' ' || it == '\t' }
+    }
+
+    val hasConfiguredToken: Boolean
+        get() = authToken.isNotBlank() &&
+            authToken != "dev-token-u1" &&
+            authToken != "dev-token-u2"
+
     var baseUrl: String
-        get() = prefs?.getString(KEY_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.BASE_URL
+        get() {
+            val stored = prefs?.getString(KEY_BASE_URL, null)?.takeIf { it.isNotBlank() }
+            return normalizeBaseUrl(stored ?: BuildConfig.BASE_URL)
+        }
         set(value) {
-            prefs?.edit()?.putString(KEY_BASE_URL, value.trim())?.apply()
+            prefs?.edit()?.putString(KEY_BASE_URL, normalizeBaseUrl(value))?.apply()
         }
 
     var authToken: String
-        get() = prefs?.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.AUTH_TOKEN
+        get() {
+            val stored = prefs?.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
+            return normalizeToken(stored ?: BuildConfig.AUTH_TOKEN)
+        }
         set(value) {
-            prefs?.edit()?.putString(KEY_TOKEN, value.trim())?.apply()
+            val normalized = normalizeToken(value)
+            val editor = prefs?.edit() ?: return
+            if (normalized.isBlank()) {
+                editor.remove(KEY_TOKEN).apply()
+            } else {
+                editor.putString(KEY_TOKEN, normalized).apply()
+            }
         }
 
     var notifDarkroom: Boolean

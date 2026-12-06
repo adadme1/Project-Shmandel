@@ -65,8 +65,12 @@ import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.RedRoomBackdrop
 import com.shmandel.app.core.theme.RedRoomGlassCard
 import com.shmandel.app.core.theme.RedRoomVinesOverlay
+import com.shmandel.app.core.theme.SatinPolaroidFrame
+import com.shmandel.app.core.theme.SectionEyebrow
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
+import com.shmandel.app.core.theme.VelvetAccentButton
+import com.shmandel.app.core.theme.WaxSealBadge
 import com.shmandel.app.core.theme.liquidClickable
 import com.shmandel.app.feature.codex.extractClampedAspectRatio
 import kotlinx.coroutines.launch
@@ -197,25 +201,32 @@ fun CaptureScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = when {
-                            isSpicy && relicId != null -> "Enter Red Room"
-                            isSpicy -> "Red Room roll"
-                            relicId != null -> "Reveal moment"
-                            else -> "New photo"
-                        },
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = if (isSpicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SectionEyebrow(
+                            text = if (isSpicy) "The Red Room" else "The Boudoir Darkroom",
+                            tint = if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.ChampagneRose,
+                        )
+                        Text(
+                            text = when {
+                                isSpicy && relicId != null -> "Answer After Dark"
+                                isSpicy -> "After Dark"
+                                relicId != null -> "Expose Keepsake"
+                                else -> "Silk & Candlelight"
+                            },
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = if (isSpicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground,
+                        )
+                    }
                     LiquidGlass(
                         modifier = Modifier.liquidClickable(enabled = !uploading, onClick = onCancel),
                         shape = RoundedCornerShape(999.dp),
+                        tintAlpha = 0.88f,
                     ) {
                         Text(
                             text = "Cancel",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ShmandelColors.OnSurfaceMuted,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            color = ShmandelColors.ChampagneRose,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         )
                     }
                 }
@@ -249,64 +260,72 @@ fun CaptureScreen(
 
                 val viewfinderContent: @Composable () -> Unit = {
                     if (capturedUri != null) {
-                        BoxWithConstraints(
+                        SatinPolaroidFrame(
+                            caption = caption.ifBlank { null },
+                            dateText = if (isSpicy) "AFTER DARK" else "TONIGHT",
+                            badgeText = if (isSpicy) "Red Room" else null,
+                            isSpicy = isSpicy,
                             modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
                         ) {
-                            val availW = maxWidth
-                            val availH = 420.dp
-                            val r = capturedAspectRatio.coerceIn(0.38f, 2.60f)
-                            val frameW = minOf(availW, availH * r)
-                            val frameH = frameW / r
-
-                            Box(
-                                modifier = Modifier
-                                    .size(frameW, frameH)
-                                    .clip(RoundedCornerShape(22.dp)),
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                AsyncImage(
-                                    model = capturedUri,
-                                    contentDescription = "Captured photo",
-                                    contentScale = ContentScale.Crop,
-                                    onSuccess = { state ->
-                                        extractClampedAspectRatio(state)?.let { ratio ->
-                                            capturedAspectRatio = ratio
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                if (isSpicy) {
-                                    Box(modifier = Modifier.matchParentSize()) {
-                                        RedRoomVinesOverlay(intensity = 0.85f)
-                                    }
-                                }
+                                val availW = maxWidth
+                                val availH = 380.dp
+                                val r = capturedAspectRatio.coerceIn(0.38f, 2.60f)
+                                val frameW = minOf(availW, availH * r)
+                                val frameH = frameW / r
+
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(12.dp)
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.58f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                                        .liquidClickable(enabled = !uploading && !flipping) {
-                                            val current = capturedFile ?: return@liquidClickable
-                                            flipping = true
-                                            scope.launch {
-                                                runCatching { flipFileHorizontally(context, current) }
-                                                    .onSuccess { flipped ->
-                                                        capturedFile = flipped
-                                                        capturedUri = Uri.fromFile(flipped)
-                                                    }
-                                                flipping = false
+                                        .size(frameW, frameH)
+                                        .clip(RoundedCornerShape(12.dp)),
+                                ) {
+                                    AsyncImage(
+                                        model = capturedUri,
+                                        contentDescription = "Captured photo",
+                                        contentScale = ContentScale.Crop,
+                                        onSuccess = { state ->
+                                            extractClampedAspectRatio(state)?.let { ratio ->
+                                                capturedAspectRatio = ratio
                                             }
                                         },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "⇄",
-                                        color = Color.White,
-                                        fontSize = 16.sp,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
+                                    if (isSpicy) {
+                                        Box(modifier = Modifier.matchParentSize()) {
+                                            RedRoomVinesOverlay(intensity = 0.85f)
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(10.dp)
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(ShmandelColors.Surface.copy(alpha = 0.85f))
+                                            .border(0.9.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.45f), CircleShape)
+                                            .liquidClickable(enabled = !uploading && !flipping) {
+                                                val current = capturedFile ?: return@liquidClickable
+                                                flipping = true
+                                                scope.launch {
+                                                    runCatching { flipFileHorizontally(context, current) }
+                                                        .onSuccess { flipped ->
+                                                            capturedFile = flipped
+                                                            capturedUri = Uri.fromFile(flipped)
+                                                        }
+                                                    flipping = false
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "⇄",
+                                            color = ShmandelColors.ChampagneRose,
+                                            fontSize = 17.sp,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -377,7 +396,7 @@ fun CaptureScreen(
                     onValueChange = { caption = it },
                     placeholder = {
                         Text(
-                            if (isSpicy) "Whisper a sealed caption..." else "Add a caption...",
+                            if (isSpicy) "Whisper a sealed line..." else "Write a line for the back of the print...",
                             color = ShmandelColors.OnSurfaceMuted,
                         )
                     },
@@ -387,10 +406,10 @@ fun CaptureScreen(
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                     shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = (if (isSpicy) ShmandelColors.SpicyAccent else ShmandelColors.Accent).copy(alpha = 0.78f),
-                        unfocusedBorderColor = if (isSpicy) ShmandelColors.SpicyOutline else Color.White.copy(alpha = 0.14f),
-                        focusedContainerColor = (if (isSpicy) ShmandelColors.SpicySurface else ShmandelColors.Surface).copy(alpha = 0.62f),
-                        unfocusedContainerColor = (if (isSpicy) ShmandelColors.SpicySurface else ShmandelColors.Surface).copy(alpha = 0.48f),
+                        focusedBorderColor = ShmandelColors.ChampagneRose.copy(alpha = 0.72f),
+                        unfocusedBorderColor = (if (isSpicy) ShmandelColors.SpicyOutline else ShmandelColors.Outline).copy(alpha = 0.72f),
+                        focusedContainerColor = (if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.SurfaceElevated).copy(alpha = 0.88f),
+                        unfocusedContainerColor = (if (isSpicy) ShmandelColors.SpicySurface else ShmandelColors.Surface).copy(alpha = 0.80f),
                         focusedTextColor = ShmandelColors.OnBackground,
                         unfocusedTextColor = ShmandelColors.OnBackground,
                     ),
@@ -523,10 +542,10 @@ fun CaptureScreen(
                     )
                 }
                 val ctaText = when {
-                    isSpicy && relicId != null -> "Reveal Red Room"
+                    isSpicy && relicId != null -> "Unveil Red Room Pair"
                     isSpicy -> "Seal in Red Room"
-                    relicId != null -> "Reveal both photos"
-                    else -> "Send photo"
+                    relicId != null -> "Expose Keepsake Pair"
+                    else -> "Seal Keepsake"
                 }
                 val ctaTextColor = when {
                     !canUpload -> ShmandelColors.OnSurfaceMuted
@@ -610,19 +629,19 @@ private fun RedRoomToggleCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = if (lockedSpicy) "RED ROOM · MATCHING PARTNER" else "RED ROOM",
+                    text = if (lockedSpicy) "RED ROOM · ANSWERING PARTNER" else if (isSpicy) "RED ROOM MODE" else "CANDLELIGHT MODE",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.SpicyAccent,
+                    color = if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.ChampagneRose,
                 )
                 Text(
                     text = if (isSpicy) {
-                        "Velvet veil active · Hold to reveal · GPS & screenshots blocked"
+                        "Silk veil active · Hold to unveil · GPS & screenshots blocked"
                     } else {
-                        "Seal with crimson veil, blurred previews & hold-to-reveal"
+                        "Switch on for after-dark keepsakes behind silk"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isSpicy) ShmandelColors.SpicyOnAccent.copy(alpha = 0.82f) else ShmandelColors.OnSurfaceMuted,
+                    color = if (isSpicy) ShmandelColors.SpicyTextMuted else ShmandelColors.OnSurfaceMuted,
                 )
             }
             Switch(

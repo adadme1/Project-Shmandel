@@ -254,9 +254,9 @@ private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot, spicy: Boole
     ) {
         ModePill("Auto", "auto", snapshot.viewMode == "auto", snapshot.hasAnythingUnseen, spicy = spicy && snapshot.viewMode == "auto")
         Spacer(modifier = GlanceModifier.width(4.dp))
-        ModePill("Photos", "photos", snapshot.viewMode == "photos", hasPhotosUnseen, spicy = spicy && snapshot.viewMode == "photos")
+        ModePill("Vault", "photos", snapshot.viewMode == "photos", hasPhotosUnseen, spicy = spicy && snapshot.viewMode == "photos")
         Spacer(modifier = GlanceModifier.width(4.dp))
-        ModePill("Forge", "forge", snapshot.viewMode == "forge", hasForgeUnseen, spicy = false)
+        ModePill("Tonight", "forge", snapshot.viewMode == "forge", hasForgeUnseen, spicy = false)
 
         Spacer(modifier = GlanceModifier.defaultWeight())
 

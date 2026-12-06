@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +47,10 @@ import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.core.network.ShmandelConfig
 import com.shmandel.app.core.network.ShmandelRepository
 import com.shmandel.app.core.theme.LiquidGlass
+import com.shmandel.app.core.theme.SectionEyebrow
 import com.shmandel.app.core.theme.ShmandelColors
+import com.shmandel.app.core.theme.VelvetAccentButton
+import com.shmandel.app.core.theme.WaxSealBadge
 import com.shmandel.app.core.theme.liquidClickable
 import com.shmandel.app.core.update.AppUpdater
 import com.shmandel.app.core.update.UpdateInfo
@@ -67,6 +71,7 @@ fun SettingsDialog(
     var token by remember { mutableStateOf(ShmandelConfig.authToken) }
     var testing by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var notifDarkroom by remember { mutableStateOf(ShmandelConfig.notifDarkroom) }
     var notifForge by remember { mutableStateOf(ShmandelConfig.notifForge) }
     var notifCodex by remember { mutableStateOf(ShmandelConfig.notifCodex) }
@@ -86,8 +91,47 @@ fun SettingsDialog(
     }
     val notifLabel = if (notifEnabled) "Enabled" else "Blocked in Android Settings"
 
+    fun saveAndTestConnection(rawUrl: String, rawToken: String) {
+        val cleanUrl = ShmandelConfig.normalizeBaseUrl(rawUrl)
+        val cleanToken = ShmandelConfig.normalizeToken(rawToken)
+        baseUrl = cleanUrl
+        token = cleanToken
+        ShmandelConfig.baseUrl = cleanUrl
+        ShmandelConfig.authToken = cleanToken
+
+        if (cleanToken.isBlank()) {
+            statusIsError = true
+            statusText = "Paste your access token first."
+            return
+        }
+
+        testing = true
+        statusText = null
+        statusIsError = false
+        scope.launch {
+            runCatching { repository.testConnection() }
+                .onSuccess { msg ->
+                    statusIsError = false
+                    statusText = msg
+                    repository.syncFcmToken(scope)
+                    runCatching { repository.syncAll() }
+                    ShmandelWidgetState.updateAllWidgets(context)
+                    onSynced()
+                }
+                .onFailure { err ->
+                    statusIsError = true
+                    statusText = "Failed: ${repository.formatApiError(err)}"
+                }
+            testing = false
+        }
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            ShmandelConfig.baseUrl = baseUrl
+            ShmandelConfig.authToken = token
+            onDismiss()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         LiquidGlass(
@@ -95,7 +139,8 @@ fun SettingsDialog(
                 .fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(28.dp),
-            tintAlpha = 0.86f,
+            tintAlpha = 0.94f,
+            highlighted = true,
         ) {
             Column(
                 modifier = Modifier
@@ -108,54 +153,71 @@ fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Server Settings",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = ShmandelColors.OnBackground,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SectionEyebrow("Private Access")
+                        Text(
+                            text = "Boudoir Settings",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = ShmandelColors.OnBackground,
+                        )
+                    }
                     Text(
                         text = "Done",
                         style = MaterialTheme.typography.labelLarge,
-                        color = ShmandelColors.Accent,
-                        modifier = Modifier.liquidClickable {
-                            ShmandelConfig.baseUrl = baseUrl
-                            ShmandelConfig.authToken = token
-                            repository.syncFcmToken(scope)
-                            onDismiss()
-                        }.padding(8.dp),
+                        color = ShmandelColors.ChampagneRose,
+                        modifier = Modifier
+                            .liquidClickable {
+                                ShmandelConfig.baseUrl = baseUrl
+                                ShmandelConfig.authToken = token
+                                if (ShmandelConfig.hasConfiguredToken) {
+                                    repository.syncFcmToken(scope)
+                                }
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
 
-                SectionLabel("BACKEND CONNECTION")
-                SettingsField(baseUrl, "Server URL (e.g. https://app.yassuo.uk)") { baseUrl = it }
-                SettingsField(token, "Bearer Token (u1 or u2)") { token = it }
+                SectionEyebrow("Vault Connection")
+                SettingsField(baseUrl, "Server URL (https://app.yassuo.uk/)") { baseUrl = it }
+                SettingsField(token, "Paste your Bearer token here") { token = it }
+
+                VelvetAccentButton(
+                    text = if (testing) "Connecting..." else "Paste Token & Connect",
+                    enabled = !testing,
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        val candidate = ShmandelConfig.normalizeToken(clipText).ifBlank { token }
+                        saveAndTestConnection(baseUrl, candidate)
+                    },
+                )
+
                 ActionRow(
-                    label = if (testing) "Testing..." else "Test & Sync",
+                    label = if (testing) "Testing..." else "Test & Sync With Entered Token",
                     enabled = !testing,
                 ) {
-                    ShmandelConfig.baseUrl = baseUrl
-                    ShmandelConfig.authToken = token
-                    testing = true
-                    scope.launch {
-                        statusText = runCatching { repository.testConnection() }
-                            .getOrElse { "Failed: ${repository.formatApiError(it)}" }
-                        repository.syncFcmToken(scope)
-                        runCatching { repository.syncAll() }
-                        onSynced()
-                        testing = false
-                    }
+                    saveAndTestConnection(baseUrl, token)
                 }
-                statusText?.let { Muted(it) }
 
-                SectionLabel("NOTIFICATIONS")
+                statusText?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (statusIsError) ShmandelColors.Danger else ShmandelColors.Success,
+                    )
+                }
+
+                SectionEyebrow("Intimate Alerts")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Permission", color = ShmandelColors.OnBackground, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         notifLabel,
-                        color = if (notifEnabled) ShmandelColors.Accent else ShmandelColors.OnSurfaceMuted,
+                        color = if (notifEnabled) ShmandelColors.ChampagneRose else ShmandelColors.OnSurfaceMuted,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -174,11 +236,11 @@ fun SettingsDialog(
                     ShmandelConfig.notifDarkroom = it
                     scope.launch { runCatching { repository.reconcileNotifications() } }
                 }
-                ToggleRow("Forge & Quest Alerts", notifForge) {
+                ToggleRow("Tonight & Rendezvous Alerts", notifForge) {
                     notifForge = it
                     ShmandelConfig.notifForge = it
                 }
-                ToggleRow("Crystallized Relic Alerts", notifCodex) {
+                ToggleRow("Unveiled Keepsake Alerts", notifCodex) {
                     notifCodex = it
                     ShmandelConfig.notifCodex = it
                 }
@@ -194,8 +256,8 @@ fun SettingsDialog(
                 }
                 notifFeedback?.let { Muted(it) }
 
-                SectionLabel("WIDGET SYNC")
-                ActionRow(if (tokenCopied) "Bearer Token Copied" else "Copy Bearer Token") {
+                SectionEyebrow("Widget Sync")
+                ActionRow(if (tokenCopied) "Bearer Token Copied" else "Copy Bearer Token", enabled = token.isNotBlank()) {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("Shmandel token", token))
                     tokenCopied = true
@@ -210,8 +272,15 @@ fun SettingsDialog(
                     }
                 }
 
-                SectionLabel("APP UPDATES")
-                Muted("Installed: v${BuildConfig.VERSION_NAME}")
+                SectionEyebrow("App Updates")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Muted("Installed: v${BuildConfig.VERSION_NAME}")
+                    WaxSealBadge("Velvet Rouge")
+                }
                 ActionRow(if (checkingUpdate) "Checking..." else "Check for Updates", enabled = !checkingUpdate) {
                     checkingUpdate = true
                     updateCheckText = null
@@ -219,7 +288,7 @@ fun SettingsDialog(
                         runCatching { AppUpdater.checkForUpdate(context) }
                             .onSuccess { info ->
                                 if (info != null) {
-                                    updateCheckText = "Update ${info.versionTag} available — tap Update on Codex."
+                                    updateCheckText = "Update ${info.versionTag} available — tap Update on Vault."
                                     onUpdateFound(info)
                                 } else {
                                     updateCheckText = "Up to date (v${BuildConfig.VERSION_NAME})."
@@ -251,18 +320,8 @@ private fun openAppNotificationSettings(context: Context) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = ShmandelColors.Accent,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-}
-
-@Composable
 private fun Muted(text: String) {
-    Text(text = text, style = MaterialTheme.typography.bodySmall, color = ShmandelColors.OnSurfaceMuted)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = ShmandelColors.OnSurfaceMuted)
 }
 
 @Composable
@@ -274,8 +333,10 @@ private fun SettingsField(value: String, placeholder: String, onChange: (String)
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = ShmandelColors.Accent.copy(alpha = 0.7f),
-            unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+            focusedBorderColor = ShmandelColors.ChampagneRose.copy(alpha = 0.72f),
+            unfocusedBorderColor = ShmandelColors.Outline.copy(alpha = 0.72f),
+            focusedContainerColor = ShmandelColors.SurfaceVariant.copy(alpha = 0.85f),
+            unfocusedContainerColor = ShmandelColors.SurfaceVariant.copy(alpha = 0.65f),
             focusedTextColor = ShmandelColors.OnBackground,
             unfocusedTextColor = ShmandelColors.OnBackground,
         ),
@@ -288,17 +349,18 @@ private fun ActionRow(label: String, enabled: Boolean = true, onClick: () -> Uni
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(ShmandelColors.SurfaceVariant.copy(alpha = 0.7f))
-            .liquidClickable(enabled = enabled, onClick = onClick),
+            .height(46.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(ShmandelColors.SurfaceElevated.copy(alpha = if (enabled) 0.90f else 0.48f))
+            .border(1.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+            .liquidClickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) ShmandelColors.Accent else ShmandelColors.OnSurfaceMuted,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            color = if (enabled) ShmandelColors.ChampagneRose else ShmandelColors.OnSurfaceMuted,
         )
     }
 }
@@ -310,13 +372,15 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = ShmandelColors.OnBackground, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = ShmandelColors.OnBackground)
         Switch(
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = ShmandelColors.Accent,
                 checkedThumbColor = ShmandelColors.OnAccent,
+                checkedTrackColor = ShmandelColors.Accent,
+                uncheckedThumbColor = ShmandelColors.OnSurfaceMuted,
+                uncheckedTrackColor = ShmandelColors.SurfaceVariant,
             ),
         )
     }

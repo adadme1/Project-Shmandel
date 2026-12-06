@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,15 +25,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.RedRoomGlassCard
 import com.shmandel.app.core.theme.ShmandelColors
-import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.core.theme.VelvetAccentButton
+import com.shmandel.app.core.theme.WaxSealBadge
 import java.util.concurrent.TimeUnit
 
 @Composable
@@ -61,7 +60,7 @@ fun DevelopingCard(
         RedRoomGlassCard(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            tintAlpha = 0.76f,
+            tintAlpha = 0.86f,
             highlighted = waitingOnMe,
             vineIntensity = 0.9f,
         ) {
@@ -78,7 +77,7 @@ fun DevelopingCard(
         LiquidGlass(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            tintAlpha = 0.56f,
+            tintAlpha = 0.84f,
             highlighted = waitingOnMe,
         ) {
             DevelopingCardBody(
@@ -104,170 +103,87 @@ private fun DevelopingCardBody(
 ) {
     val isSpicy = relic.isSpicy
     Column(modifier = Modifier.padding(18.dp)) {
-        if (isSpicy) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (waitingOnMe) {
-                                    ShmandelColors.SpicyAccent.copy(alpha = dotAlpha)
-                                } else {
-                                    ShmandelColors.SpicyAccentGlow.copy(alpha = 0.7f)
-                                }
-                            ),
-                    )
-                    Text(
-                        text = if (waitingOnMe) "RED ROOM · NEW" else "RED ROOM · DEVELOPING",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = ShmandelColors.SpicyAccentGlow,
-                    )
-                }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(ShmandelColors.SpicySurfaceElevated.copy(alpha = 0.8f)),
-                ) {
-                    Text(
-                        text = "${hoursLeft}h ${minsLeft}m",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ShmandelColors.SpicyOnAccent,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = if (waitingOnMe) "Velvet film waiting" else "Sealed in Red Room",
-                style = MaterialTheme.typography.titleMedium,
-                color = ShmandelColors.SpicyOnAccent,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (waitingOnMe) {
-                    "Expose your half · 24h seal"
-                } else {
-                    "Waiting behind crimson glass for your partner."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = ShmandelColors.OnSurfaceMuted,
-            )
-
-            if (waitingOnMe) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .size(8.dp)
+                        .clip(CircleShape)
                         .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    ShmandelColors.SpicyAccent,
-                                    ShmandelColors.SpicyAccentDeep,
-                                )
-                            )
-                        )
-                        .liquidClickable { onRespondCapture(relic.id) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Enter Red Room",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ShmandelColors.SpicyOnAccent,
-                    )
-                }
+                            (if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.AccentGlow)
+                                .copy(alpha = if (waitingOnMe) dotAlpha else 0.65f)
+                        ),
+                )
+                WaxSealBadge(
+                    text = when {
+                        isSpicy && waitingOnMe -> "Red Room · Waiting"
+                        isSpicy -> "Red Room · Sealed"
+                        waitingOnMe -> "Your Turn to Expose"
+                        else -> "Developing"
+                    },
+                    spicy = isSpicy,
+                )
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        (if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.SurfaceElevated)
+                            .copy(alpha = 0.90f)
+                    )
+                    .border(
+                        0.8.dp,
+                        ShmandelColors.ChampagneRose.copy(alpha = 0.30f),
+                        RoundedCornerShape(999.dp),
+                    ),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (waitingOnMe) {
-                                    ShmandelColors.Accent.copy(alpha = dotAlpha)
-                                } else {
-                                    ShmandelColors.OnSurfaceMuted
-                                }
-                            ),
-                    )
-                    Text(
-                        text = if (waitingOnMe) "Partner snapped a moment" else "Waiting for partner",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ShmandelColors.OnBackground,
-                    )
-                }
-                LiquidGlass(
-                    shape = RoundedCornerShape(999.dp),
-                    tintAlpha = 0.45f,
-                ) {
-                    Text(
-                        text = "${hoursLeft}h ${minsLeft}m",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ShmandelColors.OnSurfaceMuted,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
+                Text(
+                    text = "${hoursLeft}h ${minsLeft}m",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ShmandelColors.ChampagneRose,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
+        }
 
-            Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-            Text(
-                text = if (waitingOnMe) {
-                    "Take your photo to unlock and reveal both frames together."
-                } else {
-                    "Your photo stays sealed until your partner uploads."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = ShmandelColors.OnSurfaceMuted,
+        Text(
+            text = when {
+                isSpicy && waitingOnMe -> "Silk invitation from them"
+                isSpicy -> "Sealed in the Red Room"
+                waitingOnMe -> "They sealed a keepsake for you"
+                else -> "Waiting behind velvet"
+            },
+            style = MaterialTheme.typography.titleLarge,
+            color = if (isSpicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = when {
+                isSpicy && waitingOnMe -> "Their half stays veiled until you answer with yours · 24h seal."
+                isSpicy -> "Waiting for your partner to drop their matching frame."
+                waitingOnMe -> "Add your frame to break the seal and unveil both keepsakes."
+                else -> "Your frame stays completely hidden until your partner uploads."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isSpicy) ShmandelColors.SpicyTextMuted else ShmandelColors.OnSurfaceMuted,
+        )
+
+        if (waitingOnMe) {
+            Spacer(modifier = Modifier.height(14.dp))
+            VelvetAccentButton(
+                text = if (isSpicy) "Answer in Red Room" else "Expose With Your Frame",
+                spicy = isSpicy,
+                onClick = { onRespondCapture(relic.id) },
             )
-
-            if (waitingOnMe) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White,
-                                    Color.White.copy(alpha = 0.88f),
-                                )
-                            )
-                        )
-                        .liquidClickable { onRespondCapture(relic.id) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Take photo to reveal",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ShmandelColors.Background,
-                    )
-                }
-            }
         }
     }
 }

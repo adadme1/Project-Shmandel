@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,11 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,13 +48,19 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import coil.compose.AsyncImage
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.fcm.RedRoomHaptics
 import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.RedRoomBackdrop
 import com.shmandel.app.core.theme.RedRoomVinesOverlay
+import com.shmandel.app.core.theme.SatinPolaroidFrame
+import com.shmandel.app.core.theme.SectionEyebrow
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.liquidClickable
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun RelicDetailDialog(
@@ -69,8 +80,14 @@ fun RelicDetailDialog(
     }
 
     var frontIndex by remember(relic.id) { mutableIntStateOf(0) }
+    var salonLayout by remember(relic.id) { mutableStateOf("deck") }
     var holdCard by remember(relic.id) { mutableStateOf(false) }
     var holdButton by remember(relic.id) { mutableStateOf(false) }
+
+    val dateLabel = remember(relic.id, relic.crystallizedAtEpochMs, relic.expiresAtEpochMs) {
+        val ms = relic.crystallizedAtEpochMs ?: relic.expiresAtEpochMs
+        if (ms > 0L) SimpleDateFormat("dd MMM", Locale.US).format(Date(ms)).uppercase(Locale.US) else null
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -116,16 +133,16 @@ fun RelicDetailDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                    .padding(horizontal = 16.dp, vertical = 22.dp)
                     .clip(dialogShape)
                     .border(
                         BorderStroke(
-                            1.dp,
+                            1.1.dp,
                             Brush.linearGradient(
                                 listOf(
-                                    ShmandelColors.SpicyAccent.copy(alpha = 0.85f),
-                                    ShmandelColors.SpicyOutline,
-                                    ShmandelColors.SpicyAccentDeep.copy(alpha = 0.65f),
+                                    ShmandelColors.SpicyAccentGlow.copy(alpha = 0.78f),
+                                    ShmandelColors.SpicyAccent,
+                                    ShmandelColors.ChampagneRose.copy(alpha = 0.34f),
                                 )
                             ),
                         ),
@@ -134,7 +151,7 @@ fun RelicDetailDialog(
             ) {
                 RedRoomBackdrop(modifier = Modifier.matchParentSize())
                 Box(modifier = Modifier.matchParentSize()) {
-                    RedRoomVinesOverlay(intensity = 0.95f)
+                    RedRoomVinesOverlay(intensity = 0.90f)
                 }
 
                 Column(
@@ -148,34 +165,29 @@ fun RelicDetailDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SectionEyebrow("Red Room", tint = ShmandelColors.SpicyAccentGlow)
                             Text(
-                                text = "RED ROOM",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = ShmandelColors.SpicyAccentGlow,
-                            )
-                            Text(
-                                text = "Velvet Relic",
-                                style = MaterialTheme.typography.titleLarge,
+                                text = "After Dark",
+                                style = MaterialTheme.typography.headlineMedium,
                                 color = ShmandelColors.SpicyOnAccent,
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(ShmandelColors.SpicySurfaceElevated.copy(alpha = 0.88f))
-                                .border(1.dp, ShmandelColors.SpicyOutline, RoundedCornerShape(999.dp))
+                                .background(ShmandelColors.SpicySurfaceElevated.copy(alpha = 0.92f))
+                                .border(1.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                                 .liquidClickable {
                                     RedRoomHaptics.stopHoldHeartbeat()
                                     onDismiss()
                                 }
-                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 text = "Done",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = ShmandelColors.SpicyAccentGlow,
+                                color = ShmandelColors.ChampagneRose,
                             )
                         }
                     }
@@ -187,6 +199,9 @@ fun RelicDetailDialog(
                         frame1BlurUrl = mediaUrl(relic.u1BlurThumb),
                         frame2BlurUrl = mediaUrl(relic.u2BlurThumb),
                         isSpicy = true,
+                        caption1 = relic.u1Caption,
+                        caption2 = relic.u2Caption,
+                        dateText = dateLabel,
                         maxHeight = deckMaxHeight,
                         allowSwipe = true,
                         interactiveReveal = true,
@@ -205,10 +220,11 @@ fun RelicDetailDialog(
 
                     if (!activeCaption.isNullOrEmpty()) {
                         Text(
-                            text = if (anyRevealed) activeCaption else "Sealed · Hold to read",
-                            style = if (anyRevealed) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall,
-                            fontStyle = if (anyRevealed) FontStyle.Normal else FontStyle.Italic,
-                            color = if (anyRevealed) ShmandelColors.SpicyOnAccent else ShmandelColors.OnSurfaceMuted,
+                            text = if (anyRevealed) "“$activeCaption”" else "Sealed whisper · Hold to read",
+                            fontFamily = FontFamily.Serif,
+                            fontStyle = FontStyle.Italic,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (anyRevealed) ShmandelColors.SpicyOnAccent else ShmandelColors.SpicyTextMuted,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -218,12 +234,12 @@ fun RelicDetailDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(
-                                Brush.verticalGradient(
+                                Brush.linearGradient(
                                     colors = if (holdButton) {
-                                        listOf(ShmandelColors.SpicyAccentGlow, ShmandelColors.SpicyAccent)
+                                        listOf(ShmandelColors.SpicyAccentDeep, ShmandelColors.SpicyAccent)
                                     } else {
                                         listOf(ShmandelColors.SpicyAccent, ShmandelColors.SpicyAccentDeep)
                                     }
@@ -231,7 +247,7 @@ fun RelicDetailDialog(
                             )
                             .border(
                                 1.dp,
-                                ShmandelColors.SpicyAccentGlow.copy(alpha = if (holdButton) 0.9f else 0.45f),
+                                ShmandelColors.ChampagneRose.copy(alpha = if (holdButton) 0.85f else 0.55f),
                                 RoundedCornerShape(999.dp),
                             )
                             .pointerInput(Unit) {
@@ -252,8 +268,9 @@ fun RelicDetailDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (holdButton) "Revealing..." else "Hold to Reveal",
+                            text = if (holdButton) "Unveiling..." else "Hold to Part the Silk",
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
                             color = ShmandelColors.SpicyOnAccent,
                         )
                     }
@@ -263,9 +280,10 @@ fun RelicDetailDialog(
             LiquidGlass(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                    .padding(horizontal = 16.dp, vertical = 22.dp),
                 shape = RoundedCornerShape(28.dp),
-                tintAlpha = 0.86f,
+                tintAlpha = 0.94f,
+                highlighted = true,
             ) {
                 Column(
                     modifier = Modifier
@@ -278,44 +296,110 @@ fun RelicDetailDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "Relic",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = ShmandelColors.OnBackground,
-                        )
-                        LiquidGlass(
-                            modifier = Modifier.liquidClickable(onClick = onDismiss),
-                            shape = RoundedCornerShape(999.dp),
-                            tintAlpha = 0.55f,
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SectionEyebrow("Velvet Salon")
+                            Text(
+                                text = "Keepsake",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = ShmandelColors.OnBackground,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(ShmandelColors.SurfaceElevated)
+                                .border(0.9.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.38f), RoundedCornerShape(999.dp))
+                                .liquidClickable(onClick = onDismiss)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 text = "Done",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = ShmandelColors.Accent,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                color = ShmandelColors.ChampagneRose,
                             )
                         }
                     }
 
-                    RelicCardDeck(
-                        relicKey = relic.id,
-                        frame1Url = frame1Url,
-                        frame2Url = frame2Url,
-                        isSpicy = false,
-                        maxHeight = deckMaxHeight,
-                        allowSwipe = true,
-                        frontIndex = frontIndex,
-                        onFrontIndexChanged = { frontIndex = it },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(ShmandelColors.SurfaceVariant)
+                            .border(0.8.dp, ShmandelColors.ChampagneRose.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf("deck" to "Stacked", "diptych" to "Diptych").forEach { (key, title) ->
+                            val selected = salonLayout == key
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) ShmandelColors.Accent else Color.Transparent)
+                                    .liquidClickable { salonLayout = key }
+                                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) ShmandelColors.OnAccent else ShmandelColors.OnSurfaceMuted,
+                                )
+                            }
+                        }
+                    }
 
-                    if (!activeCaption.isNullOrEmpty()) {
-                        Text(
-                            text = activeCaption,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = ShmandelColors.OnBackground,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                    if (salonLayout == "diptych") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SatinPolaroidFrame(
+                                caption = relic.u1Caption,
+                                dateText = dateLabel,
+                                badgeText = "Half I",
+                                isSpicy = false,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                AsyncImage(
+                                    model = frame1Url,
+                                    contentDescription = "Half I",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(220.dp),
+                                )
+                            }
+                            SatinPolaroidFrame(
+                                caption = relic.u2Caption,
+                                dateText = dateLabel,
+                                badgeText = "Half II",
+                                isSpicy = false,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                AsyncImage(
+                                    model = frame2Url,
+                                    contentDescription = "Half II",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(220.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        RelicCardDeck(
+                            relicKey = relic.id,
+                            frame1Url = frame1Url,
+                            frame2Url = frame2Url,
+                            isSpicy = false,
+                            caption1 = relic.u1Caption,
+                            caption2 = relic.u2Caption,
+                            dateText = dateLabel,
+                            maxHeight = deckMaxHeight,
+                            allowSwipe = true,
+                            frontIndex = frontIndex,
+                            onFrontIndexChanged = { frontIndex = it },
                         )
                     }
                 }

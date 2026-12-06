@@ -109,7 +109,7 @@ private data class CreateSpotDraft(
     val category: String = "Cafe",
     val environment: String = "INDOOR",
     val budget: Int = 2,
-    val vibe: String = "Cozy",
+    val vibe: String = "Romantic",
     val locationMode: SpotLocationMode = SpotLocationMode.MANUAL_PIN,
     val pinnedLat: Double,
     val pinnedLng: Double,
@@ -782,7 +782,7 @@ fun CodexMapScreen(
             exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
         ) {
             LiquidGlass(
                 modifier = Modifier.fillMaxWidth(),
@@ -877,7 +877,7 @@ fun CodexMapScreen(
             exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
         ) {
             previewPin?.let { pin ->
                 LiquidGlass(
@@ -980,7 +980,7 @@ fun CodexMapScreen(
             exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
         ) {
             selectedSpot?.let { spot ->
                 LiquidGlass(
@@ -1031,7 +1031,7 @@ fun CodexMapScreen(
                                     .padding(horizontal = 18.dp, vertical = 9.dp),
                             ) {
                                 Text(
-                                    text = "Add to draft",
+                                    text = "Add to Tonight",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ShmandelColors.OnAccent,
                                 )

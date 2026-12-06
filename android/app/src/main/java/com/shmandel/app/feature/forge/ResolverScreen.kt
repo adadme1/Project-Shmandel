@@ -66,7 +66,10 @@ import com.shmandel.app.core.network.DraftDto
 import com.shmandel.app.core.network.ShmandelRepository
 import com.shmandel.app.core.network.SpotDto
 import com.shmandel.app.core.theme.LiquidGlass
+import com.shmandel.app.core.theme.SectionEyebrow
 import com.shmandel.app.core.theme.ShmandelColors
+import com.shmandel.app.core.theme.VelvetAccentButton
+import com.shmandel.app.core.theme.WaxSealBadge
 import com.shmandel.app.core.theme.liquidClickable
 import com.shmandel.app.feature.darkroom.hasLocationPermission
 import com.shmandel.app.feature.darkroom.requestOneShotLocation
@@ -166,22 +169,26 @@ fun ResolverScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Forge",
-                style = MaterialTheme.typography.headlineLarge,
-                color = ShmandelColors.OnBackground,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SectionEyebrow("Secret Rendezvous")
+                Text(
+                    text = "Tonight",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = ShmandelColors.OnBackground,
+                )
+            }
             if (draft != null) {
                 LiquidGlass(
                     modifier = Modifier.liquidClickable { showFilters = !showFilters },
                     shape = RoundedCornerShape(999.dp),
                     highlighted = showFilters,
+                    tintAlpha = 0.88f,
                 ) {
                     Text(
-                        text = if (showFilters) "Done" else "Filters",
+                        text = if (showFilters) "Done" else "Mood & Filters",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (showFilters) ShmandelColors.Accent else ShmandelColors.OnBackground,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = if (showFilters) ShmandelColors.AccentGlow else ShmandelColors.ChampagneRose,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     )
                 }
             }
@@ -192,25 +199,27 @@ fun ResolverScreen(
             LiquidGlass(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
-                tintAlpha = 0.52f,
+                tintAlpha = 0.88f,
+                highlighted = true,
             ) {
                 Column(
                     modifier = Modifier.padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    WaxSealBadge("Double-Blind")
                     Text(
-                        text = "Double-Blind Draft",
+                        text = "Woven behind velvet",
                         style = MaterialTheme.typography.headlineMedium,
                         color = ShmandelColors.OnBackground,
                     )
                     Text(
-                        text = "Swipe spots independently. Neither of you sees the other's picks until you both lock in.",
+                        text = "Swipe spots privately. Your desires stay sealed until both of you lock in tonight's rendezvous.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = ShmandelColors.OnSurfaceMuted,
                     )
                     LiquidGlass(
                         shape = RoundedCornerShape(18.dp),
-                        tintAlpha = 0.42f,
+                        tintAlpha = 0.72f,
                     ) {
                         Row(
                             modifier = Modifier
@@ -221,12 +230,12 @@ fun ResolverScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Fog of War",
+                                    text = "Mystery trail (Fog of War)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = ShmandelColors.OnBackground,
                                 )
                                 Text(
-                                    text = "Reveal quest steps one check-in at a time",
+                                    text = "Keep future stops veiled until arrival",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ShmandelColors.OnSurfaceMuted,
                                 )
@@ -241,39 +250,25 @@ fun ResolverScreen(
                             )
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(ShmandelColors.Accent, ShmandelColors.Accent.copy(alpha = 0.8f))
-                                )
-                            )
-                            .liquidClickable(enabled = !busy) {
-                                scope.launch {
-                                    busy = true
-                                    statusMessage = null
-                                    runCatching { repository.startDraft(fogOfWar) }
-                                        .onSuccess {
-                                            draft = it
-                                            candidates = it.candidates
-                                            cardIndex = 0
-                                            votedCount = 0
-                                        }
-                                        .onFailure { statusMessage = repository.formatApiError(it) }
-                                    busy = false
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (busy) "Starting..." else "Start draft",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ShmandelColors.OnAccent,
-                        )
-                    }
+                    VelvetAccentButton(
+                        text = if (busy) "Lighting Candles..." else "Spark Tonight",
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                statusMessage = null
+                                runCatching { repository.startDraft(fogOfWar) }
+                                    .onSuccess {
+                                        draft = it
+                                        candidates = it.candidates
+                                        cardIndex = 0
+                                        votedCount = 0
+                                    }
+                                    .onFailure { statusMessage = repository.formatApiError(it) }
+                                busy = false
+                            }
+                        },
+                    )
                 }
             }
             return@Column
@@ -601,7 +596,6 @@ fun ResolverScreen(
                 }
             }
 
-            // Liquid Glass vote bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -612,7 +606,7 @@ fun ResolverScreen(
                         .height(52.dp)
                         .liquidClickable(enabled = !busy) { castVote("NO") },
                     shape = RoundedCornerShape(999.dp),
-                    tintAlpha = 0.45f,
+                    tintAlpha = 0.86f,
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Pass", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnSurfaceMuted)
@@ -624,10 +618,11 @@ fun ResolverScreen(
                         .height(52.dp)
                         .liquidClickable(enabled = !busy) { castVote("YES") },
                     shape = RoundedCornerShape(999.dp),
-                    tintAlpha = 0.62f,
+                    tintAlpha = 0.90f,
+                    highlighted = true,
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Yes", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnBackground)
+                        Text("Tempted", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.ChampagneRose)
                     }
                 }
                 Box(
@@ -636,26 +631,19 @@ fun ResolverScreen(
                         .height(52.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    ShmandelColors.Accent.copy(alpha = 0.95f),
-                                    ShmandelColors.Accent.copy(alpha = 0.72f),
-                                )
+                            Brush.linearGradient(
+                                listOf(ShmandelColors.SpicyAccent, ShmandelColors.SpicyAccentDeep)
                             )
                         )
                         .border(
-                            BorderStroke(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.1f))
-                                ),
-                            ),
+                            1.dp,
+                            ShmandelColors.ChampagneRose.copy(alpha = 0.55f),
                             RoundedCornerShape(999.dp),
                         )
                         .liquidClickable(enabled = !busy) { castVote("SUPER") },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Super", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnAccent)
+                    Text("Crave", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.SpicyOnAccent)
                 }
             }
         } else {
@@ -678,57 +666,40 @@ fun ResolverScreen(
             }
         }
 
-        // Frosted white capsule Lock-In CTA
         val canLock = !busy && !currentDraft.myLocked
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(
-                    if (canLock) {
-                        Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.88f)))
-                    } else {
-                        Brush.verticalGradient(listOf(ShmandelColors.SurfaceVariant.copy(alpha = 0.5f), ShmandelColors.SurfaceVariant.copy(alpha = 0.35f)))
-                    }
-                )
-                .liquidClickable(enabled = canLock) {
-                    scope.launch {
-                        busy = true
-                        runCatching { repository.lockDraft(currentDraft.id) }
-                            .onSuccess { res ->
-                                when (res.status) {
-                                    "MATCHED" -> {
-                                        draft = null
-                                        statusMessage = "Quest matched"
-                                        onQuestMatched()
-                                    }
-                                    "LOCKED_ONE" -> {
-                                        draft = currentDraft.copy(status = "LOCKED_ONE", myLocked = true)
-                                        statusMessage = "Locked in. Waiting for partner."
-                                    }
-                                    else -> {
-                                        draft = null
-                                        statusMessage = "No mutual match. Draft cancelled."
-                                    }
+        VelvetAccentButton(
+            text = when {
+                currentDraft.myLocked -> "Desires Sealed · Waiting for Partner"
+                busy -> "Sealing..."
+                else -> "Seal My Desires"
+            },
+            enabled = canLock,
+            onClick = {
+                scope.launch {
+                    busy = true
+                    runCatching { repository.lockDraft(currentDraft.id) }
+                        .onSuccess { res ->
+                            when (res.status) {
+                                "MATCHED" -> {
+                                    draft = null
+                                    statusMessage = "Rendezvous matched"
+                                    onQuestMatched()
+                                }
+                                "LOCKED_ONE" -> {
+                                    draft = currentDraft.copy(status = "LOCKED_ONE", myLocked = true)
+                                    statusMessage = "Desires sealed. Waiting for partner."
+                                }
+                                else -> {
+                                    draft = null
+                                    statusMessage = "No mutual match. Tonight reset."
                                 }
                             }
-                            .onFailure { statusMessage = repository.formatApiError(it) }
-                        busy = false
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = when {
-                    currentDraft.myLocked -> "Waiting for partner..."
-                    busy -> "Locking..."
-                    else -> "Lock in votes"
-                },
-                style = MaterialTheme.typography.labelLarge,
-                color = if (canLock) ShmandelColors.Background else ShmandelColors.OnSurfaceMuted,
-            )
-        }
+                        }
+                        .onFailure { statusMessage = repository.formatApiError(it) }
+                    busy = false
+                }
+            },
+        )
     }
 }
 

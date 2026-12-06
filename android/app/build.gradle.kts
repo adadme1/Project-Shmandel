@@ -22,14 +22,13 @@ android {
         applicationId = "com.shmandel.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.3.2"
+        versionCode = 7
+        versionName = "0.4.2"
 
         val baseUrl = (project.findProperty("SHMANDEL_BASE_URL") as String?) ?: "https://app.yassuo.uk/"
         val authToken = (project.findProperty("SHMANDEL_AUTH_TOKEN") as String?)
-            ?: (project.findProperty("USER_1_TOKEN") as String?)
-            ?: System.getenv("USER_1_TOKEN")
-            ?: "dev-token-u1"
+            ?: System.getenv("SHMANDEL_AUTH_TOKEN")
+            ?: ""
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
         buildConfigField("String", "API_BASE_URL", "\"$baseUrl\"")
         buildConfigField("String", "AUTH_TOKEN", "\"$authToken\"")

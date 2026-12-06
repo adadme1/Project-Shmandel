@@ -186,7 +186,7 @@ private fun PolaroidSmallBody(
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
-                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnAccent),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.SatinPaperInk),
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Serif,
                         fontStyle = FontStyle.Italic,
@@ -197,7 +197,7 @@ private fun PolaroidSmallBody(
                     text = dateLabel,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.SurfaceElevated),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyTextMuted else ShmandelColors.SatinPaperMuted),
                         fontSize = 7.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,

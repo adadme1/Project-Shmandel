@@ -12,11 +12,16 @@ import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
 import java.io.File
 
 class ShmandelRepository(
@@ -37,6 +42,9 @@ class ShmandelRepository(
 
     @Volatile
     private var lastSelfMatchedQuestId: String? = null
+
+    private val _activeDraft = MutableStateFlow<DraftDto?>(ShmandelWidgetState.loadCachedDraft(context))
+    val activeDraft: StateFlow<DraftDto?> = _activeDraft.asStateFlow()
 
     fun consumeSelfCrystallized(relicId: String): Boolean {
         if (lastSelfCrystallizedRelicId == relicId) {
@@ -87,12 +95,42 @@ class ShmandelRepository(
 
     fun mediaUrl(filename: String?): String? {
         if (filename.isNullOrBlank()) return null
-        val base = ShmandelConfig.baseUrl.trim().trimEnd('/')
-        return if (filename.startsWith("http://") || filename.startsWith("https://")) {
-            filename
-        } else {
-            "$base/api/v1/media/${filename.trimStart('/')}"
+        val trimmed = filename.trim()
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return trimmed
         }
+        val base = ShmandelConfig.baseUrl.trim().trimEnd('/')
+        val clean = trimmed.trimStart('/')
+        return if (clean.startsWith("api/v1/media/")) {
+            "$base/$clean"
+        } else {
+            "$base/api/v1/media/$clean"
+        }
+    }
+
+    fun fullPhotoUrl(thumbFilename: String?): String? {
+        if (thumbFilename.isNullOrBlank()) return null
+        val trimmed = thumbFilename.trim()
+        val full = if (trimmed.endsWith("_thumb.jpg")) {
+            trimmed.removeSuffix("_thumb.jpg") + ".jpg"
+        } else {
+            trimmed
+        }
+        return mediaUrl(full)
+    }
+
+    fun formatApiError(err: Throwable): String {
+        if (err is HttpException) {
+            val code = err.code()
+            val raw = runCatching { err.response()?.errorBody()?.string() }.getOrNull().orEmpty()
+            return if (raw.contains("<html", ignoreCase = true) || raw.contains("<!DOCTYPE", ignoreCase = true)) {
+                "Server error ($code): Backend unreachable"
+            } else {
+                val msg = raw.ifBlank { err.message() }.take(160)
+                "Server error ($code): $msg"
+            }
+        }
+        return err.message ?: err.javaClass.simpleName
     }
 
     suspend fun testConnection(): String {
@@ -103,27 +141,44 @@ class ShmandelRepository(
     }
 
     suspend fun syncAll() {
-        runCatching {
+        try {
             val me = api.me()
             currentUserId = me.id
             currentUserName = me.name
-        }
-        syncSpots()
-        syncRelics()
-        runCatching { syncActiveQuest() }
-        runCatching {
+
+            syncSpots()
+            val syncedRelics = syncRelicsInternal()
+            val activeQuest = syncActiveQuestInternal()
             val draft = api.getActiveDraft()
+            _activeDraft.value = draft
             ShmandelWidgetState.saveCachedDraft(context, draft)
             if (draft != null && draft.partnerLocked && !draft.myLocked) {
                 setPartnerLockedPrompt(draft.id, "Partner")
             } else {
                 clearPartnerLockedPrompt()
             }
+            ShmandelWidgetState.setLastSyncError(context, null)
+            ShmandelNotifications.processSyncUpdate(context, syncedRelics, activeQuest, draft)
+            ShmandelWidgetState.updateAllWidgets(context)
+        } catch (err: Throwable) {
+            val widgetErr = if (err is HttpException && err.code() in listOf(401, 403)) {
+                "401 · Check Settings token"
+            } else {
+                "Offline"
+            }
+            ShmandelWidgetState.setLastSyncError(context, widgetErr)
+            ShmandelWidgetState.updateAllWidgets(context)
+            throw err
         }
-        ShmandelWidgetState.updateAllWidgets(context)
     }
 
     suspend fun syncActiveQuest(): QuestEntity? {
+        val entity = syncActiveQuestInternal()
+        ShmandelWidgetState.updateAllWidgets(context)
+        return entity
+    }
+
+    private suspend fun syncActiveQuestInternal(): QuestEntity? {
         val dto = api.getActiveQuest()
         db.questDao().clearAll()
         val entity = dto?.toEntity()
@@ -131,12 +186,12 @@ class ShmandelRepository(
             db.questDao().upsert(entity)
             clearPartnerLockedPrompt()
         }
-        ShmandelWidgetState.updateAllWidgets(context)
         return entity
     }
 
     suspend fun startDraft(fogOfWar: Boolean): DraftDto {
         val draft = api.startOrGetDraft(DraftStartRequest(fogOfWar = fogOfWar))
+        _activeDraft.value = draft
         ShmandelWidgetState.saveCachedDraft(context, draft)
         ShmandelWidgetState.updateAllWidgets(context)
         return draft
@@ -144,6 +199,7 @@ class ShmandelRepository(
 
     suspend fun getActiveDraft(): DraftDto? {
         val draft = api.getActiveDraft()
+        _activeDraft.value = draft
         ShmandelWidgetState.saveCachedDraft(context, draft)
         return draft
     }
@@ -168,8 +224,12 @@ class ShmandelRepository(
                 vibe = vibe?.takeIf { it.isNotBlank() },
             ),
         ).candidates
-        ShmandelWidgetState.loadCachedDraft(context)?.takeIf { it.id == draftId }?.let { cached ->
-            ShmandelWidgetState.saveCachedDraft(context, cached.copy(candidates = candidates))
+        val base = _activeDraft.value?.takeIf { it.id == draftId }
+            ?: ShmandelWidgetState.loadCachedDraft(context)?.takeIf { it.id == draftId }
+        base?.let { cached ->
+            val updated = cached.copy(candidates = candidates)
+            _activeDraft.value = updated
+            ShmandelWidgetState.saveCachedDraft(context, updated)
             ShmandelWidgetState.updateAllWidgets(context)
         }
         return candidates
@@ -177,6 +237,8 @@ class ShmandelRepository(
 
     suspend fun voteSpot(draftId: String, spotId: String, vote: String) {
         api.voteDraft(draftId, VoteRequest(spotId = spotId, vote = vote))
+        ShmandelWidgetState.recordVote(context, draftId, spotId)
+        ShmandelWidgetState.updateAllWidgets(context)
     }
 
     suspend fun lockDraft(draftId: String): LockResponse {
@@ -184,19 +246,23 @@ class ShmandelRepository(
         val quest = res.quest?.toEntity()
         if (quest != null) {
             lastSelfMatchedQuestId = quest.id
+            ShmandelNotifications.markQuestMatchedNotified(context, quest.id)
             db.questDao().clearAll()
             db.questDao().upsert(quest)
             clearPartnerLockedPrompt()
+            _activeDraft.value = null
             ShmandelWidgetState.saveCachedDraft(context, null)
             ShmandelNotifications.cancelDraftLockedNotification(context)
         } else if (res.status == "CANCELLED") {
+            _activeDraft.value = null
             ShmandelWidgetState.saveCachedDraft(context, null)
         } else {
-            ShmandelWidgetState.loadCachedDraft(context)?.takeIf { it.id == draftId }?.let { cached ->
-                ShmandelWidgetState.saveCachedDraft(
-                    context,
-                    cached.copy(status = res.status, myLocked = true),
-                )
+            val base = _activeDraft.value?.takeIf { it.id == draftId }
+                ?: ShmandelWidgetState.loadCachedDraft(context)?.takeIf { it.id == draftId }
+            base?.let { cached ->
+                val updated = cached.copy(status = res.status, myLocked = true)
+                _activeDraft.value = updated
+                ShmandelWidgetState.saveCachedDraft(context, updated)
             }
         }
         ShmandelWidgetState.updateAllWidgets(context)
@@ -219,7 +285,18 @@ class ShmandelRepository(
         db.spotDao().upsertAll(spots)
     }
 
+    suspend fun createSpot(req: CreateSpotRequest): SpotEntity {
+        val entity = api.createSpot(req).toEntity()
+        db.spotDao().upsertAll(listOf(entity))
+        return entity
+    }
+
     suspend fun syncRelics() {
+        syncRelicsInternal()
+        ShmandelWidgetState.updateAllWidgets(context)
+    }
+
+    private suspend fun syncRelicsInternal(): List<RelicEntity> {
         if (currentUserId == null) {
             runCatching { currentUserId = api.me().id }
         }
@@ -228,7 +305,12 @@ class ShmandelRepository(
         db.relicDao().upsertAll(relics)
         ShmandelWidgetState.seedInitialSeenRelicsIfNeeded(context, relics)
         ShmandelNotifications.reconcileDarkroomReminders(context, relics)
-        ShmandelWidgetState.updateAllWidgets(context)
+        return relics
+    }
+
+    suspend fun reconcileNotifications() {
+        val relics = db.relicDao().observeAll().first()
+        ShmandelNotifications.reconcileDarkroomReminders(context, relics)
     }
 
     suspend fun uploadRelic(
@@ -257,6 +339,7 @@ class ShmandelRepository(
         val entity = dto.toEntity(currentUserId)
         if (entity.status == "CRYSTALLIZED") {
             lastSelfCrystallizedRelicId = entity.id
+            ShmandelNotifications.markCrystallizedNotified(context, entity.id)
         }
         if (entity.mySubmitted || entity.status != "DEVELOPING") {
             ShmandelNotifications.cancelDarkroomExpiry(context, entity.id)

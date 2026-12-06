@@ -4,12 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +30,7 @@ import com.shmandel.app.core.theme.liquidClickable
 fun RelicDetailDialog(
     relic: RelicEntity,
     mediaUrl: (String?) -> String?,
+    fullPhotoUrl: (String?) -> String?,
     onDismiss: () -> Unit,
 ) {
     Dialog(
@@ -39,11 +40,16 @@ fun RelicDetailDialog(
         LiquidGlass(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             shape = RoundedCornerShape(28.dp),
-            tintAlpha = 0.82f,
+            tintAlpha = 0.86f,
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -60,60 +66,66 @@ fun RelicDetailDialog(
                         tintAlpha = 0.55f,
                     ) {
                         Text(
-                            text = "Close",
+                            text = "Done",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ShmandelColors.OnBackground,
+                            color = ShmandelColors.Accent,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FrameColumn(
-                        imageUrl = mediaUrl(relic.u1Thumb),
-                        caption = relic.u1Caption,
-                        modifier = Modifier.weight(1f),
-                    )
-                    FrameColumn(
-                        imageUrl = mediaUrl(relic.u2Thumb),
-                        caption = relic.u2Caption,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                FrameCard(
+                    title = "FRAME 1",
+                    imageUrl = fullPhotoUrl(relic.u1Thumb) ?: mediaUrl(relic.u1Thumb),
+                    caption = relic.u1Caption,
+                )
+                FrameCard(
+                    title = "FRAME 2",
+                    imageUrl = fullPhotoUrl(relic.u2Thumb) ?: mediaUrl(relic.u2Thumb),
+                    caption = relic.u2Caption,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FrameColumn(
+private fun FrameCard(
+    title: String,
     imageUrl: String?,
     caption: String?,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        AsyncImage(
-            model = imageUrl,
-            contentDescription = "Photo",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.80f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(ShmandelColors.SurfaceVariant),
-        )
-        if (!caption.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
+    LiquidGlass(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        tintAlpha = 0.50f,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Text(
-                text = caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = ShmandelColors.OnBackground,
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = ShmandelColors.Accent,
             )
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(ShmandelColors.SurfaceVariant),
+            )
+            if (!caption.isNullOrBlank()) {
+                Text(
+                    text = caption,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ShmandelColors.OnBackground,
+                )
+            }
         }
     }
 }

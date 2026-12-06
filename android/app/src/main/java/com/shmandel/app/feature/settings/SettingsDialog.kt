@@ -114,6 +114,7 @@ fun SettingsDialog(
                         modifier = Modifier.liquidClickable {
                             ShmandelConfig.baseUrl = baseUrl
                             ShmandelConfig.authToken = token
+                            repository.syncFcmToken(scope)
                             onDismiss()
                         }.padding(8.dp),
                     )
@@ -131,7 +132,8 @@ fun SettingsDialog(
                     testing = true
                     scope.launch {
                         statusText = runCatching { repository.testConnection() }
-                            .getOrElse { "Failed: ${it.message ?: it.javaClass.simpleName}" }
+                            .getOrElse { "Failed: ${repository.formatApiError(it)}" }
+                        repository.syncFcmToken(scope)
                         runCatching { repository.syncAll() }
                         onSynced()
                         testing = false
@@ -164,6 +166,7 @@ fun SettingsDialog(
                 ToggleRow("Darkroom & Expiry Alerts", notifDarkroom) {
                     notifDarkroom = it
                     ShmandelConfig.notifDarkroom = it
+                    scope.launch { runCatching { repository.reconcileNotifications() } }
                 }
                 ToggleRow("Forge & Quest Alerts", notifForge) {
                     notifForge = it

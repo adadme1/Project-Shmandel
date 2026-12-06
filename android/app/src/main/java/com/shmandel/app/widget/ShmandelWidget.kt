@@ -45,6 +45,7 @@ import com.shmandel.app.core.network.parseWaypoints
 import com.shmandel.app.core.theme.ShmandelColors
 
 private sealed interface PulseCard {
+    data object AuthNeeded : PulseCard
     data object UnexposedPending : PulseCard
     data class Photos(val unseen: Boolean) : PulseCard
     data class ForgeDraft(val partnerLocked: Boolean, val unseen: Boolean) : PulseCard
@@ -90,10 +91,15 @@ class ShmandelWidget : GlanceAppWidget() {
             val card = resolveEffectiveCard(context, snapshot, selectedRelic)
 
             val rootIntent = when (card) {
-                is PulseCard.UnexposedPending -> openCaptureIntent(context, relicId = snapshot.pendingUnexposed?.id)
+                is PulseCard.AuthNeeded -> openCodexIntent(context)
+                is PulseCard.UnexposedPending -> openCaptureIntent(
+                    context,
+                    relicId = snapshot.pendingUnexposed?.id,
+                    source = "camera",
+                )
                 is PulseCard.Photos -> openCodexIntent(context, relicId = selectedRelic?.id)
                 is PulseCard.ForgeDraft, is PulseCard.Quest -> openForgeIntent(context)
-                is PulseCard.Empty -> openCaptureIntent(context)
+                is PulseCard.Empty -> openCaptureIntent(context, source = "camera")
             }
 
             Column(
@@ -110,6 +116,7 @@ class ShmandelWidget : GlanceAppWidget() {
 
                 Box(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                     when (card) {
+                        is PulseCard.AuthNeeded -> PulseAuthErrorBody(compact = isSmall)
                         is PulseCard.UnexposedPending -> snapshot.pendingUnexposed?.let {
                             PulseUnexposedBody(context = context, relic = it, compact = isSmall)
                         }
@@ -147,7 +154,7 @@ class ShmandelWidget : GlanceAppWidget() {
                     }
                 }
 
-                if (isLarge && card !is PulseCard.Empty) {
+                if (isLarge && card !is PulseCard.Empty && card !is PulseCard.AuthNeeded) {
                     Spacer(modifier = GlanceModifier.height(6.dp))
                     PulseLargeBottomStrip(
                         context = context,
@@ -166,7 +173,13 @@ class ShmandelWidget : GlanceAppWidget() {
         context: Context,
         snapshot: WidgetSnapshot,
         selectedRelic: RelicEntity?,
-    ): PulseCard = when (snapshot.viewMode) {
+    ): PulseCard {
+        if (snapshot.state == WidgetPriorityState.EMPTY &&
+            (snapshot.syncError?.contains("401") == true || snapshot.syncError?.contains("403") == true)
+        ) {
+            return PulseCard.AuthNeeded
+        }
+        return when (snapshot.viewMode) {
         "photos" -> when {
             snapshot.state == WidgetPriorityState.UNEXPOSED_PENDING -> PulseCard.UnexposedPending
             snapshot.recentRelics.isNotEmpty() -> PulseCard.Photos(
@@ -215,6 +228,7 @@ class ShmandelWidget : GlanceAppWidget() {
             WidgetPriorityState.EMPTY -> PulseCard.Empty
         }
     }
+    }
 }
 
 @Composable
@@ -237,8 +251,16 @@ private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot) {
 
         Spacer(modifier = GlanceModifier.defaultWeight())
 
-        snapshot.actionFeedback?.let { feedback ->
+        val feedback = snapshot.actionFeedback
+        val syncError = snapshot.syncError
+        if (feedback != null) {
             WidgetToastPill(feedback)
+            Spacer(modifier = GlanceModifier.width(4.dp))
+        } else if (syncError != null) {
+            WidgetStatusPill(
+                text = if (syncError.contains("401") || syncError.contains("403")) "401" else "Offline",
+                highlighted = false,
+            )
             Spacer(modifier = GlanceModifier.width(4.dp))
         }
 
@@ -251,7 +273,7 @@ private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot) {
         Box(
             modifier = GlanceModifier
                 .background(ImageProvider(R.drawable.widget_pill_accent))
-                .clickable(actionStartActivity(openCaptureIntent(context)))
+                .clickable(actionStartActivity(openCaptureIntent(context, source = "camera")))
                 .padding(horizontal = 8.dp, vertical = 3.5.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -295,12 +317,56 @@ private fun ModePill(label: String, mode: String, active: Boolean, dot: Boolean)
 }
 
 @Composable
+private fun PulseAuthErrorBody(compact: Boolean) {
+    val retryAction = actionRunCallback<RefreshWidgetAction>()
+    Column(
+        modifier = GlanceModifier.fillMaxSize(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            WidgetStatusPill("Setup", highlighted = true)
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            if (compact) {
+                WidgetCircleButton(symbol = "↻", onClick = retryAction, size = 20.dp)
+            }
+        }
+        Spacer(modifier = GlanceModifier.defaultWeight())
+        Text(
+            text = "Auth required",
+            maxLines = 1,
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.OnBackground),
+                fontSize = if (compact) 14.sp else 16.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(modifier = GlanceModifier.height(2.dp))
+        Text(
+            text = "Open Settings and update your Bearer token.",
+            maxLines = 3,
+            style = TextStyle(
+                color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                fontSize = if (compact) 10.5.sp else 11.5.sp,
+            ),
+        )
+        Spacer(modifier = GlanceModifier.defaultWeight())
+        WidgetAccentPill(
+            text = "Retry Sync",
+            compact = compact,
+            onClick = retryAction,
+            modifier = GlanceModifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
 private fun PulseUnexposedBody(context: Context, relic: RelicEntity, compact: Boolean) {
-    val captureAction = actionStartActivity(openCaptureIntent(context, relicId = relic.id))
+    val cameraAction = actionStartActivity(openCaptureIntent(context, relicId = relic.id, source = "camera"))
+    val libraryAction = actionStartActivity(openCaptureIntent(context, relicId = relic.id, source = "library"))
     val countdown = "${ShmandelWidgetState.formatCountdown(relic.expiresAtEpochMs)} left"
 
     Column(
-        modifier = GlanceModifier.fillMaxSize().clickable(captureAction),
+        modifier = GlanceModifier.fillMaxSize().clickable(cameraAction),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -318,31 +384,91 @@ private fun PulseUnexposedBody(context: Context, relic: RelicEntity, compact: Bo
             )
         }
         Spacer(modifier = GlanceModifier.defaultWeight())
-        Text(
-            text = "Partner snapped a moment",
-            maxLines = 2,
-            style = TextStyle(
-                color = ColorProvider(ShmandelColors.OnBackground),
-                fontSize = if (compact) 14.sp else 16.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-        )
-        Spacer(modifier = GlanceModifier.height(2.dp))
-        Text(
-            text = if (compact) "Expose your half to reveal." else "Take your photo to reveal both frames together.",
-            maxLines = 2,
-            style = TextStyle(
-                color = ColorProvider(ShmandelColors.OnSurfaceMuted),
-                fontSize = if (compact) 10.5.sp else 11.5.sp,
-            ),
-        )
-        Spacer(modifier = GlanceModifier.defaultWeight())
-        WidgetAccentPill(
-            text = if (compact) "Expose Now" else "Take photo to reveal",
-            compact = compact,
-            onClick = captureAction,
-            modifier = GlanceModifier.fillMaxWidth(),
-        )
+        if (compact) {
+            Text(
+                text = "Partner snapped a moment",
+                maxLines = 2,
+                style = TextStyle(
+                    color = ColorProvider(ShmandelColors.OnBackground),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+            )
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = "Expose your half to reveal.",
+                maxLines = 2,
+                style = TextStyle(
+                    color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                    fontSize = 10.5.sp,
+                ),
+            )
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            WidgetAccentPill(
+                text = "Expose Now",
+                compact = true,
+                onClick = cameraAction,
+                modifier = GlanceModifier.fillMaxWidth(),
+            )
+        } else {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text(
+                        text = "Partner snapped a moment",
+                        maxLines = 2,
+                        style = TextStyle(
+                            color = ColorProvider(ShmandelColors.OnBackground),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                    Spacer(modifier = GlanceModifier.height(2.dp))
+                    Text(
+                        text = "Snap with Camera or upload from Library to reveal both frames.",
+                        maxLines = 2,
+                        style = TextStyle(
+                            color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                            fontSize = 11.5.sp,
+                        ),
+                    )
+                }
+                Spacer(modifier = GlanceModifier.width(8.dp))
+                Column(
+                    modifier = GlanceModifier
+                        .width(68.dp)
+                        .height(54.dp)
+                        .background(ImageProvider(R.drawable.widget_card_glass))
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "SEALED",
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = ColorProvider(ShmandelColors.Accent),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+            }
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                WidgetAccentPill(
+                    text = "Camera",
+                    compact = false,
+                    onClick = cameraAction,
+                    modifier = GlanceModifier.defaultWeight(),
+                )
+                Spacer(modifier = GlanceModifier.width(6.dp))
+                WidgetMutedPill(
+                    text = "Library",
+                    compact = false,
+                    onClick = libraryAction,
+                )
+            }
+        }
     }
 }
 
@@ -438,23 +564,72 @@ private fun PulsePhotosBody(
         Spacer(modifier = GlanceModifier.height(5.dp))
 
         Row(
-            modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(codexAction),
+            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PolaroidPrintCard(
-                bitmap = u1Bitmap,
-                caption = if (large) relic.u1Caption else null,
-                dateStamp = if (large) dateLabel else null,
-                chinHeight = if (large) 16.dp else 10.dp,
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-            )
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            PolaroidPrintCard(
-                bitmap = u2Bitmap,
-                caption = if (large) relic.u2Caption else null,
-                chinHeight = if (large) 16.dp else 10.dp,
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-            )
+            Row(
+                modifier = GlanceModifier.defaultWeight().fillMaxHeight().clickable(codexAction),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PolaroidPrintCard(
+                    bitmap = u1Bitmap,
+                    caption = if (large) relic.u1Caption else null,
+                    dateStamp = if (large) dateLabel else null,
+                    chinHeight = if (large) 16.dp else 10.dp,
+                    modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                )
+                Spacer(modifier = GlanceModifier.width(6.dp))
+                PolaroidPrintCard(
+                    bitmap = u2Bitmap,
+                    caption = if (large) relic.u2Caption else null,
+                    chinHeight = if (large) 16.dp else 10.dp,
+                    modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                )
+            }
+            if (!compact && !large) {
+                Spacer(modifier = GlanceModifier.width(6.dp))
+                Column(
+                    modifier = GlanceModifier.width(50.dp).fillMaxHeight(),
+                ) {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .defaultWeight()
+                            .background(ImageProvider(R.drawable.widget_pill_accent))
+                            .clickable(actionStartActivity(openCaptureIntent(context, source = "camera"))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Snap",
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = ColorProvider(ShmandelColors.OnAccent),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .defaultWeight()
+                            .background(ImageProvider(R.drawable.widget_pill_muted))
+                            .clickable(actionStartActivity(openCaptureIntent(context, source = "library"))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Upload",
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = ColorProvider(ShmandelColors.OnBackground),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = GlanceModifier.height(4.dp))
@@ -711,7 +886,7 @@ private fun PulseQuestBody(
         ?: waypoints.getOrNull(quest.currentStep)?.clue?.trim()?.takeIf { it.isNotEmpty() }
         ?: "Tap to open active quest & check in"
     val forgeAction = actionStartActivity(openForgeIntent(context))
-    val captureAction = actionStartActivity(openCaptureIntent(context, questId = quest.id))
+    val captureAction = actionStartActivity(openCaptureIntent(context, questId = quest.id, source = "camera"))
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(
@@ -826,7 +1001,8 @@ private fun PulseQuestBody(
 
 @Composable
 private fun PulseEmptyBody(context: Context, isForgeMode: Boolean, compact: Boolean) {
-    val captureAction = actionStartActivity(openCaptureIntent(context))
+    val cameraAction = actionStartActivity(openCaptureIntent(context, source = "camera"))
+    val libraryAction = actionStartActivity(openCaptureIntent(context, source = "library"))
     val forgeAction = actionStartActivity(openForgeIntent(context))
 
     Column(
@@ -860,7 +1036,7 @@ private fun PulseEmptyBody(context: Context, isForgeMode: Boolean, compact: Bool
                 text = if (isForgeMode) {
                     "Start a double-blind draft in Forge to match your next spot."
                 } else {
-                    "Snap a Polaroid or start a Forge draft."
+                    "Snap a Polaroid, pick from Library, or start a Forge draft."
                 },
                 maxLines = 2,
                 style = TextStyle(
@@ -874,7 +1050,7 @@ private fun PulseEmptyBody(context: Context, isForgeMode: Boolean, compact: Bool
             WidgetAccentPill(
                 text = if (isForgeMode) "Open Forge" else "Snap Polaroid",
                 compact = true,
-                onClick = if (isForgeMode) forgeAction else captureAction,
+                onClick = if (isForgeMode) forgeAction else cameraAction,
                 modifier = GlanceModifier.fillMaxWidth(),
             )
         } else if (isForgeMode) {
@@ -889,15 +1065,20 @@ private fun PulseEmptyBody(context: Context, isForgeMode: Boolean, compact: Bool
                 WidgetAccentPill(
                     text = "Camera",
                     compact = false,
-                    onClick = captureAction,
+                    onClick = cameraAction,
                     modifier = GlanceModifier.defaultWeight(),
                 )
-                Spacer(modifier = GlanceModifier.width(6.dp))
+                Spacer(modifier = GlanceModifier.width(5.dp))
+                WidgetMutedPill(
+                    text = "Library",
+                    compact = false,
+                    onClick = libraryAction,
+                )
+                Spacer(modifier = GlanceModifier.width(5.dp))
                 WidgetMutedPill(
                     text = "Forge",
                     compact = false,
                     onClick = forgeAction,
-                    modifier = GlanceModifier.defaultWeight(),
                 )
             }
         }
@@ -999,20 +1180,39 @@ private fun PulseLargeBottomStrip(
                             ),
                         )
                         Spacer(modifier = GlanceModifier.defaultWeight())
-                        WidgetMutedPill(
-                            text = "Snap Photo",
-                            compact = true,
-                            onClick = actionStartActivity(openCaptureIntent(context)),
-                        )
+                        Row(modifier = GlanceModifier.fillMaxWidth()) {
+                            WidgetMutedPill(
+                                text = "Camera",
+                                compact = true,
+                                onClick = actionStartActivity(openCaptureIntent(context, source = "camera")),
+                                modifier = GlanceModifier.defaultWeight(),
+                            )
+                            Spacer(modifier = GlanceModifier.width(4.dp))
+                            WidgetMutedPill(
+                                text = "Upload",
+                                compact = true,
+                                onClick = actionStartActivity(openCaptureIntent(context, source = "library")),
+                                modifier = GlanceModifier.defaultWeight(),
+                            )
+                        }
                     }
                 }
             } else {
-                WidgetAccentPill(
-                    text = "Snap First Polaroid",
-                    compact = true,
-                    onClick = actionStartActivity(openCaptureIntent(context)),
-                    modifier = GlanceModifier.fillMaxWidth(),
-                )
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    WidgetAccentPill(
+                        text = "Snap Polaroid",
+                        compact = true,
+                        onClick = actionStartActivity(openCaptureIntent(context, source = "camera")),
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    WidgetMutedPill(
+                        text = "Upload Photo",
+                        compact = true,
+                        onClick = actionStartActivity(openCaptureIntent(context, source = "library")),
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                }
             }
         } else {
             val quest = snapshot.activeQuest
@@ -1065,11 +1265,19 @@ private fun PulseLargeBottomStrip(
                     )
                 }
                 Spacer(modifier = GlanceModifier.width(6.dp))
-                WidgetAccentPill(
-                    text = "Camera",
-                    compact = true,
-                    onClick = actionStartActivity(openCaptureIntent(context)),
-                )
+                Column {
+                    WidgetAccentPill(
+                        text = "Camera",
+                        compact = true,
+                        onClick = actionStartActivity(openCaptureIntent(context, source = "camera")),
+                    )
+                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    WidgetMutedPill(
+                        text = "Upload",
+                        compact = true,
+                        onClick = actionStartActivity(openCaptureIntent(context, source = "library")),
+                    )
+                }
             }
         }
     }

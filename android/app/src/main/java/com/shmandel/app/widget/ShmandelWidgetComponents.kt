@@ -59,10 +59,14 @@ fun openCaptureIntent(
     context: Context,
     relicId: String? = null,
     questId: String? = null,
+    source: String? = null,
 ): Intent =
     Intent(context, MainActivity::class.java).apply {
-        action = "com.shmandel.widget.CAPTURE_${relicId ?: questId ?: "new"}"
+        action = "com.shmandel.widget.CAPTURE_${relicId ?: questId ?: "new"}_${source ?: "any"}"
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (!source.isNullOrBlank()) {
+            putExtra(MainActivity.EXTRA_CAPTURE_SOURCE, source)
+        }
         if (!relicId.isNullOrBlank()) {
             putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relicId)
         } else {

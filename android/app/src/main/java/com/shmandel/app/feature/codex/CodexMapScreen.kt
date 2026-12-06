@@ -16,35 +16,54 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.db.SpotEntity
+import com.shmandel.app.core.network.CreateSpotRequest
+import com.shmandel.app.core.network.ShmandelRepository
 import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.feature.darkroom.hasLocationPermission
+import com.shmandel.app.feature.darkroom.requestOneShotLocation
+import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -65,6 +84,7 @@ private const val RELICS_LAYER_ID = "relics-layer"
 
 @Composable
 fun CodexMapScreen(
+    repository: ShmandelRepository,
     relics: List<RelicEntity>,
     spots: List<SpotEntity>,
     onSelectRelic: (RelicEntity) -> Unit,
@@ -72,7 +92,10 @@ fun CodexMapScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentRelics by rememberUpdatedState(relics)
+    val currentSpots by rememberUpdatedState(spots)
     var selectedSpot by remember { mutableStateOf<SpotEntity?>(null) }
+    var showCreateSpot by remember { mutableStateOf(false) }
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
 
     remember {
@@ -197,7 +220,7 @@ fun CodexMapScreen(
                                 .firstOrNull()
                             if (relicHit != null) {
                                 val id = relicHit.getStringProperty("id")
-                                relics.firstOrNull { it.id == id }?.let {
+                                currentRelics.firstOrNull { it.id == id }?.let {
                                     selectedSpot = null
                                     onSelectRelic(it)
                                     return@addOnMapClickListener true
@@ -207,7 +230,7 @@ fun CodexMapScreen(
                                 .firstOrNull()
                             if (spotHit != null) {
                                 val id = spotHit.getStringProperty("id")
-                                spots.firstOrNull { it.id == id }?.let {
+                                currentSpots.firstOrNull { it.id == id }?.let {
                                     selectedSpot = it
                                     return@addOnMapClickListener true
                                 }
@@ -224,52 +247,72 @@ fun CodexMapScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Floating Liquid Glass Legend Capsule
-        LiquidGlass(
+        // Top bar: Floating Liquid Glass Legend Capsule + "+ Spot" CTA
+        Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 18.dp),
-            shape = RoundedCornerShape(999.dp),
-            tintAlpha = 0.65f,
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            LiquidGlass(
+                shape = RoundedCornerShape(999.dp),
+                tintAlpha = 0.65f,
             ) {
                 Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(ShmandelColors.Accent),
-                    )
-                    Text(
-                        text = "$litRelicCount lit",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ShmandelColors.OnBackground,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(ShmandelColors.Accent),
+                        )
+                        Text(
+                            text = "$litRelicCount lit",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ShmandelColors.OnBackground,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(ShmandelColors.SurfaceVariant)
+                                .border(1.5.dp, ShmandelColors.OnSurfaceMuted, CircleShape),
+                        )
+                        Text(
+                            text = "${spots.size} spots",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ShmandelColors.OnSurfaceMuted,
+                        )
+                    }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(ShmandelColors.SurfaceVariant)
-                            .border(1.5.dp, ShmandelColors.OnSurfaceMuted, CircleShape),
-                    )
-                    Text(
-                        text = "${spots.size} spots",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ShmandelColors.OnSurfaceMuted,
-                    )
-                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(ShmandelColors.Accent)
+                    .liquidClickable { showCreateSpot = true }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = "+ Spot",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ShmandelColors.OnAccent,
+                )
             }
         }
 
@@ -340,6 +383,199 @@ fun CodexMapScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+        if (showCreateSpot) {
+            CreateSpotDialog(
+                repository = repository,
+                defaultCenter = mapRef?.cameraPosition?.target ?: center,
+                onCreated = { created ->
+                    showCreateSpot = false
+                    mapRef?.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(LatLng(created.lat, created.lng), 14.0),
+                    )
+                },
+                onDismiss = { showCreateSpot = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateSpotDialog(
+    repository: ShmandelRepository,
+    defaultCenter: LatLng,
+    onCreated: (SpotEntity) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Cafe") }
+    var environment by remember { mutableStateOf("INDOOR") }
+    var budget by remember { mutableIntStateOf(2) }
+    var vibe by remember { mutableStateOf("Cozy") }
+    var saving by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        LiquidGlass(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(28.dp),
+            tintAlpha = 0.86f,
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Add Spot",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = ShmandelColors.OnBackground,
+                )
+
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ShmandelColors.Accent.copy(alpha = 0.7f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                    focusedTextColor = ShmandelColors.OnBackground,
+                    unfocusedTextColor = ShmandelColors.OnBackground,
+                )
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    placeholder = { Text("Title", color = ShmandelColors.OnSurfaceMuted) },
+                    singleLine = true,
+                    enabled = !saving,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    placeholder = { Text("Category", color = ShmandelColors.OnSurfaceMuted) },
+                    singleLine = true,
+                    enabled = !saving,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text("Environment", style = MaterialTheme.typography.labelMedium, color = ShmandelColors.OnSurfaceMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("INDOOR" to "Indoor", "OUTDOOR" to "Outdoor", "HYBRID" to "Hybrid").forEach { (envVal, label) ->
+                        FilterChip(
+                            selected = environment == envVal,
+                            onClick = { if (!saving) environment = envVal },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ShmandelColors.Accent,
+                                selectedLabelColor = ShmandelColors.OnAccent,
+                            ),
+                        )
+                    }
+                }
+
+                Text("Budget", style = MaterialTheme.typography.labelMedium, color = ShmandelColors.OnSurfaceMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..4).forEach { b ->
+                        FilterChip(
+                            selected = budget == b,
+                            onClick = { if (!saving) budget = b },
+                            label = { Text("$".repeat(b)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ShmandelColors.Accent,
+                                selectedLabelColor = ShmandelColors.OnAccent,
+                            ),
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = vibe,
+                    onValueChange = { vibe = it },
+                    placeholder = { Text("Vibe", color = ShmandelColors.OnSurfaceMuted) },
+                    singleLine = true,
+                    enabled = !saving,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                errorText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = ShmandelColors.Accent)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LiquidGlass(
+                        modifier = Modifier.liquidClickable(enabled = !saving) { onDismiss() },
+                        shape = RoundedCornerShape(999.dp),
+                        tintAlpha = 0.45f,
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ShmandelColors.OnSurfaceMuted,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val canSave = title.trim().isNotEmpty() && !saving
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (canSave) ShmandelColors.Accent else ShmandelColors.SurfaceVariant)
+                            .liquidClickable(enabled = canSave) {
+                                saving = true
+                                errorText = null
+                                scope.launch {
+                                    val coord = if (hasLocationPermission(context)) {
+                                        requestOneShotLocation(context)
+                                    } else {
+                                        null
+                                    }
+                                    runCatching {
+                                        repository.createSpot(
+                                            CreateSpotRequest(
+                                                title = title.trim(),
+                                                category = category.trim().ifEmpty { "Cafe" },
+                                                environment = environment,
+                                                budget = budget,
+                                                vibe = vibe.trim().ifEmpty { "Cozy" },
+                                                lat = coord?.first ?: defaultCenter.latitude,
+                                                lng = coord?.second ?: defaultCenter.longitude,
+                                            )
+                                        )
+                                    }.onSuccess { created ->
+                                        saving = false
+                                        onCreated(created)
+                                    }.onFailure { err ->
+                                        saving = false
+                                        errorText = repository.formatApiError(err)
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = if (saving) "Saving..." else "Save",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (canSave) ShmandelColors.OnAccent else ShmandelColors.OnSurfaceMuted,
+                        )
                     }
                 }
             }

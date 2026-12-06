@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -20,8 +21,11 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.shmandel.app.MainActivity
 import com.shmandel.app.R
+import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
+import com.shmandel.app.core.network.DraftDto
 import com.shmandel.app.core.network.ShmandelConfig
+import com.shmandel.app.core.network.parseWaypoints
 import com.shmandel.app.core.theme.ShmandelColors
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +35,52 @@ object ShmandelNotifications {
     const val REMINDER_LEAD_MS = 2L * 60L * 60L * 1000L
     const val KEY_RELIC_ID = "relic_id"
     private const val NOTIFY_ID_DRAFT_LOCKED = 2001
+
+    private const val NOTIF_PREFS = "shmandel_notif_prefs"
+    private const val KEY_BASELINE_SEEDED = "notif_baseline_seeded"
+    private const val KEY_SEEN_UNEXPOSED = "notif_seen_unexposed_ids"
+    private const val KEY_SEEN_CRYSTALLIZED = "notif_seen_crystallized_ids"
+    private const val KEY_LAST_PARTNER_LOCKED_DRAFT = "notif_last_partner_locked_draft_id"
+    private const val KEY_LAST_QUEST_ID = "notif_last_quest_id"
+
+    private fun notifPrefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(NOTIF_PREFS, Context.MODE_PRIVATE)
+
+    private fun readList(p: SharedPreferences, key: String): List<String> =
+        p.getString(key, null)
+            ?.split('|')
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+
+    fun markUnexposedNotified(context: Context, relicId: String) {
+        if (relicId.isBlank()) return
+        val p = notifPrefs(context)
+        val list = readList(p, KEY_SEEN_UNEXPOSED).toMutableList()
+        if (relicId !in list) {
+            list.add(relicId)
+            p.edit().putString(KEY_SEEN_UNEXPOSED, list.takeLast(100).joinToString("|")).apply()
+        }
+    }
+
+    fun markCrystallizedNotified(context: Context, relicId: String) {
+        if (relicId.isBlank()) return
+        val p = notifPrefs(context)
+        val list = readList(p, KEY_SEEN_CRYSTALLIZED).toMutableList()
+        if (relicId !in list) {
+            list.add(relicId)
+            p.edit().putString(KEY_SEEN_CRYSTALLIZED, list.takeLast(120).joinToString("|")).apply()
+        }
+    }
+
+    fun markPartnerLockedNotified(context: Context, draftId: String) {
+        if (draftId.isBlank()) return
+        notifPrefs(context).edit().putString(KEY_LAST_PARTNER_LOCKED_DRAFT, draftId).apply()
+    }
+
+    fun markQuestMatchedNotified(context: Context, questId: String) {
+        if (questId.isBlank()) return
+        notifPrefs(context).edit().putString(KEY_LAST_QUEST_ID, questId).apply()
+    }
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -65,33 +115,55 @@ object ShmandelNotifications {
         }
     }
 
-    fun showRelicUnexposed(context: Context, relicId: String, initiatorName: String?) {
+    fun showRelicUnexposed(
+        context: Context,
+        relicId: String,
+        initiatorName: String?,
+        expiresAtEpochMs: Long? = null,
+    ) {
+        markUnexposedNotified(context, relicId)
         val who = initiatorName?.takeIf { it.isNotBlank() } ?: "Partner"
+        val remaining = expiresAtEpochMs?.let { exp ->
+            val secs = ((exp - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+            if (secs > 0L) "${secs / 3600}h ${(secs % 3600) / 60}m" else null
+        }
+        val body = remaining?.let { "$it left to expose your half together." }
+            ?: "Take your photo within 24h to reveal both frames together."
         post(
             context = context,
             channelId = CHANNEL_DARKROOM,
             id = notificationId("unexposed", relicId),
-            title = "$who snapped a moment",
-            body = "Take your photo within 24h to reveal both frames together.",
+            title = "Darkroom · $who snapped a moment",
+            body = body,
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relicId) },
+            builderConfig = { pi -> addAction(0, "Expose Now", pi) },
             enabled = ShmandelConfig.notifDarkroom,
         )
     }
 
-    fun showRelicCrystallized(context: Context, relicId: String, previewBitmap: Bitmap? = null) {
+    fun showRelicCrystallized(
+        context: Context,
+        relicId: String,
+        previewBitmap: Bitmap? = null,
+        captionText: String? = null,
+    ) {
+        markCrystallizedNotified(context, relicId)
         cancelDarkroomNotifications(context, relicId)
+        val body = captionText?.takeIf { it.isNotBlank() }
+            ?: "Both frames are developed. Tap to view in Codex."
         post(
             context = context,
             channelId = CHANNEL_DARKROOM,
             id = notificationId("crystallized", relicId),
             enabled = ShmandelConfig.notifCodex,
             title = "Relic crystallized",
-            body = "Both frames are developed. Tap to view in Codex.",
+            body = body,
             intentConfig = {
                 putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CODEX)
                 putExtra(MainActivity.EXTRA_OPEN_RELIC_ID, relicId)
             },
-            builderConfig = {
+            builderConfig = { pi ->
+                addAction(0, "View Relic", pi)
                 if (previewBitmap != null) {
                     setLargeIcon(previewBitmap)
                     setStyle(
@@ -114,33 +186,50 @@ object ShmandelNotifications {
             title = "Darkroom film fading soon",
             body = "$remainingLabel left to snap your photo and reveal both frames.",
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relicId) },
+            builderConfig = { pi -> addAction(0, "Expose Now", pi) },
             enabled = ShmandelConfig.notifDarkroom,
         )
     }
 
     fun showDraftPartnerLocked(context: Context, draftId: String, partnerName: String?) {
+        markPartnerLockedNotified(context, draftId)
         val who = partnerName?.takeIf { it.isNotBlank() } ?: "Partner"
         post(
             context = context,
             channelId = CHANNEL_FORGE,
             id = NOTIFY_ID_DRAFT_LOCKED,
-            title = "$who locked in",
+            title = "Forge · $who locked in",
             body = "Finish voting and lock in to reveal your match.",
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_FORGE) },
+            builderConfig = { pi -> addAction(0, "Open Forge", pi) },
             enabled = ShmandelConfig.notifForge,
         )
     }
 
-    fun showQuestMatched(context: Context, questId: String, title: String?) {
+    fun showQuestMatched(
+        context: Context,
+        questId: String,
+        title: String?,
+        clue: String? = null,
+        fogOfWar: Boolean = false,
+    ) {
+        markQuestMatchedNotified(context, questId)
         cancelDraftLockedNotification(context)
-        val header = title?.takeIf { it.isNotBlank() }?.let { "Quest matched: $it" } ?: "Quest matched"
+        val header = title?.takeIf { it.isNotBlank() }?.let { "Quest Matched · $it" } ?: "Quest Matched"
+        val body = clue?.trim()?.takeIf { it.isNotEmpty() }
+            ?: if (fogOfWar) {
+                "Fog of War is active — follow the first clue in Forge."
+            } else {
+                "Your matched spot is ready for GPS check-in."
+            }
         post(
             context = context,
             channelId = CHANNEL_FORGE,
             id = notificationId("quest_matched", questId),
             title = header,
-            body = "Tap to view your active quest and first clue.",
+            body = body,
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_FORGE) },
+            builderConfig = { pi -> addAction(0, "Open Forge", pi) },
             enabled = ShmandelConfig.notifForge,
         )
     }
@@ -196,6 +285,12 @@ object ShmandelNotifications {
     }
 
     fun reconcileDarkroomReminders(context: Context, relics: List<RelicEntity>) {
+        if (!ShmandelConfig.notifDarkroom) {
+            for (relic in relics) {
+                cancelDarkroomExpiry(context, relic.id)
+            }
+            return
+        }
         val now = System.currentTimeMillis()
         for (relic in relics) {
             if (relic.status == "DEVELOPING" &&
@@ -207,6 +302,97 @@ object ShmandelNotifications {
             } else {
                 cancelDarkroomExpiry(context, relic.id)
             }
+        }
+    }
+
+    /** Sync-driven deduplicated notifications matching iOS NotificationManager.processUpdate. */
+    fun processSyncUpdate(
+        context: Context,
+        relics: List<RelicEntity>,
+        activeQuest: QuestEntity?,
+        activeDraft: DraftDto?,
+    ) {
+        val p = notifPrefs(context)
+        val now = System.currentTimeMillis()
+        val pendingUnexposed = relics.filter {
+            it.status == "DEVELOPING" &&
+                it.partnerSubmitted &&
+                !it.mySubmitted &&
+                it.expiresAtEpochMs > now
+        }
+        val crystallized = relics.filter { it.status == "CRYSTALLIZED" }
+        val partnerLockedWaiting = activeDraft != null &&
+            activeDraft.partnerLocked &&
+            !activeDraft.myLocked &&
+            activeDraft.status != "MATCHED" &&
+            activeDraft.status != "CANCELLED"
+
+        if (!p.getBoolean(KEY_BASELINE_SEEDED, false)) {
+            val edit = p.edit()
+                .putBoolean(KEY_BASELINE_SEEDED, true)
+                .putString(KEY_SEEN_CRYSTALLIZED, crystallized.map { it.id }.take(100).joinToString("|"))
+            if (activeQuest != null && activeQuest.status == "ACTIVE") {
+                edit.putString(KEY_LAST_QUEST_ID, activeQuest.id)
+            }
+            edit.apply()
+        }
+
+        // 1. RELIC_UNEXPOSED + Darkroom 2h expiry reminders
+        val seenUnexposed = readList(p, KEY_SEEN_UNEXPOSED).toMutableSet()
+        for (relic in pendingUnexposed) {
+            if (relic.id !in seenUnexposed) {
+                seenUnexposed.add(relic.id)
+                showRelicUnexposed(context, relic.id, null, relic.expiresAtEpochMs)
+            }
+        }
+        val activePendingIds = pendingUnexposed.map { it.id }.toSet()
+        p.edit().putString(
+            KEY_SEEN_UNEXPOSED,
+            seenUnexposed.intersect(activePendingIds).joinToString("|"),
+        ).apply()
+        reconcileDarkroomReminders(context, relics)
+
+        // 2. RELIC_CRYSTALLIZED
+        val seenCrystallized = readList(p, KEY_SEEN_CRYSTALLIZED).toMutableList()
+        val seenCrystallizedSet = seenCrystallized.toMutableSet()
+        for (relic in crystallized) {
+            if (relic.id !in seenCrystallizedSet) {
+                seenCrystallizedSet.add(relic.id)
+                seenCrystallized.add(relic.id)
+                val captionText = listOfNotNull(
+                    relic.u1Caption?.trim()?.takeIf { it.isNotEmpty() },
+                    relic.u2Caption?.trim()?.takeIf { it.isNotEmpty() },
+                ).joinToString(" / ").takeIf { it.isNotEmpty() }
+                showRelicCrystallized(context, relic.id, previewBitmap = null, captionText = captionText)
+            }
+        }
+        p.edit().putString(KEY_SEEN_CRYSTALLIZED, seenCrystallized.takeLast(120).joinToString("|")).apply()
+
+        // 3. DRAFT_PARTNER_LOCKED
+        if (partnerLockedWaiting && activeDraft != null) {
+            if (p.getString(KEY_LAST_PARTNER_LOCKED_DRAFT, null) != activeDraft.id) {
+                showDraftPartnerLocked(context, activeDraft.id, null)
+            }
+        } else {
+            p.edit().remove(KEY_LAST_PARTNER_LOCKED_DRAFT).apply()
+        }
+
+        // 4. QUEST_MATCHED
+        if (activeQuest != null && activeQuest.status == "ACTIVE") {
+            if (p.getString(KEY_LAST_QUEST_ID, null) != activeQuest.id) {
+                val clue = parseWaypoints(activeQuest.waypointsJson)
+                    .firstOrNull { it.seq == activeQuest.currentStep }
+                    ?.clue
+                showQuestMatched(
+                    context = context,
+                    questId = activeQuest.id,
+                    title = activeQuest.title,
+                    clue = clue,
+                    fogOfWar = activeQuest.fogOfWar,
+                )
+            }
+        } else {
+            p.edit().remove(KEY_LAST_QUEST_ID).apply()
         }
     }
 
@@ -222,7 +408,7 @@ object ShmandelNotifications {
         title: String,
         body: String,
         intentConfig: Intent.() -> Unit,
-        builderConfig: NotificationCompat.Builder.() -> Unit = {},
+        builderConfig: NotificationCompat.Builder.(PendingIntent) -> Unit = {},
         enabled: Boolean = true,
     ) {
         ensureChannels(context)
@@ -247,7 +433,7 @@ object ShmandelNotifications {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
-            .apply(builderConfig)
+            .apply { builderConfig(pendingIntent) }
             .build()
 
         NotificationManagerCompat.from(context).notify(id, notification)

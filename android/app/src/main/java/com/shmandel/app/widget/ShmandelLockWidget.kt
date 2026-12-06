@@ -31,6 +31,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.shmandel.app.R
 import com.shmandel.app.ShmandelApp
+import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.network.parseWaypoints
 import com.shmandel.app.core.theme.ShmandelColors
 
@@ -46,11 +47,16 @@ class ShmandelLockWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as ShmandelApp
         val snapshot = ShmandelWidgetState.buildSnapshot(app)
-        val selectedRelic = snapshot.recentRelics.firstOrNull()
+        val selectedRelic = if (snapshot.state == WidgetPriorityState.UNSEEN_RELIC) {
+            snapshot.recentRelics.firstOrNull { !ShmandelWidgetState.isRelicSeen(app, it.id) }
+                ?: snapshot.recentRelics.firstOrNull()
+        } else {
+            snapshot.recentRelics.firstOrNull()
+        }
 
         val intent = when (snapshot.state) {
             WidgetPriorityState.UNEXPOSED_PENDING ->
-                openCaptureIntent(context, relicId = snapshot.pendingUnexposed?.id)
+                openCaptureIntent(context, relicId = snapshot.pendingUnexposed?.id, source = "camera")
             WidgetPriorityState.UNSEEN_RELIC, WidgetPriorityState.LATEST_RELIC ->
                 openCodexIntent(context, relicId = selectedRelic?.id)
             WidgetPriorityState.PARTNER_LOCKED,
@@ -60,7 +66,7 @@ class ShmandelLockWidget : GlanceAppWidget() {
             WidgetPriorityState.DRAFT_ACTIVE ->
                 openForgeIntent(context)
             WidgetPriorityState.EMPTY ->
-                openCaptureIntent(context)
+                openCaptureIntent(context, source = "camera")
         }
 
         provideContent {
@@ -76,7 +82,7 @@ class ShmandelLockWidget : GlanceAppWidget() {
                 if (isCompact) {
                     LockCompactContent(snapshot = snapshot)
                 } else {
-                    LockWideContent(snapshot = snapshot)
+                    LockWideContent(snapshot = snapshot, selectedRelic = selectedRelic)
                 }
             }
         }
@@ -131,8 +137,8 @@ private fun LockCompactContent(snapshot: WidgetSnapshot) {
 }
 
 @Composable
-private fun LockWideContent(snapshot: WidgetSnapshot) {
-    val latest = snapshot.recentRelics.firstOrNull()
+private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity?) {
+    val latest = selectedRelic ?: snapshot.recentRelics.firstOrNull()
     val caption = latest?.let { formatRelicCombinedCaption(it.u1Caption, it.u2Caption) }
     val stamp = latest?.let { ShmandelWidgetState.formatFilmDate(it.crystallizedAtEpochMs ?: it.expiresAtEpochMs) } ?: "RELIC"
 
@@ -208,7 +214,8 @@ private fun LockWideContent(snapshot: WidgetSnapshot) {
             val waypoints = quest?.let { parseWaypoints(it.waypointsJson) }.orEmpty()
             val total = waypoints.size.coerceAtLeast(1)
             val step = ((quest?.currentStep ?: 0) + 1).coerceAtMost(total)
-            val clue = waypoints.getOrNull(quest?.currentStep ?: 0)?.clue?.takeIf { it.isNotBlank() }
+            val clue = waypoints.firstOrNull { it.seq == (quest?.currentStep ?: 0) }?.clue?.takeIf { it.isNotBlank() }
+                ?: waypoints.getOrNull(quest?.currentStep ?: 0)?.clue?.takeIf { it.isNotBlank() }
                 ?: "Tap to check in"
             Text(
                 text = if (snapshot.hasUnseenQuest) "NEW QUEST $step/$total" else "QUEST $step/$total",

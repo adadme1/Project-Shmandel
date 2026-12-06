@@ -36,11 +36,16 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.shmandel.app.core.network.DraftDto
@@ -62,6 +68,9 @@ import com.shmandel.app.core.network.SpotDto
 import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.feature.darkroom.hasLocationPermission
+import com.shmandel.app.feature.darkroom.requestOneShotLocation
+import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -73,7 +82,9 @@ fun ResolverScreen(
     onClearPreselected: () -> Unit = {},
     onQuestMatched: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val repoDraft by repository.activeDraft.collectAsState()
     var draft by remember { mutableStateOf<DraftDto?>(null) }
     var candidates by remember { mutableStateOf<List<SpotDto>>(emptyList()) }
     var cardIndex by remember { mutableIntStateOf(0) }
@@ -81,7 +92,8 @@ fun ResolverScreen(
     var showFilters by remember { mutableStateOf(false) }
     var maxBudget by remember { mutableIntStateOf(4) }
     var environment by remember { mutableStateOf<String?>(null) }
-    var maxRadiusKm by remember { mutableIntStateOf(25) }
+    var maxRadiusKm by remember { mutableIntStateOf(15) }
+    var vibe by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var votedCount by remember { mutableIntStateOf(0) }
@@ -95,6 +107,31 @@ fun ResolverScreen(
                 cardIndex = 0
             }
         busy = false
+    }
+
+    LaunchedEffect(repoDraft) {
+        val updated = repoDraft
+        if (updated == null) {
+            if (draft != null && !busy) {
+                draft = null
+                candidates = emptyList()
+                cardIndex = 0
+            }
+        } else {
+            val sameCandidates = draft?.id == updated.id &&
+                candidates.map { it.id } == updated.candidates.map { it.id }
+            draft = updated
+            if (!sameCandidates) {
+                candidates = updated.candidates
+                cardIndex = 0
+            }
+        }
+    }
+
+    LaunchedEffect(draft?.id, draft?.status, draft?.partnerLocked) {
+        val d = draft ?: return@LaunchedEffect
+        ShmandelWidgetState.markDraftSeen(context, d.id, d.status, d.partnerLocked)
+        ShmandelWidgetState.updateAllWidgets(context)
     }
 
     LaunchedEffect(preselectedSpotId, draft?.id) {
@@ -225,7 +262,7 @@ fun ResolverScreen(
                                             cardIndex = 0
                                             votedCount = 0
                                         }
-                                        .onFailure { statusMessage = it.message ?: "Failed to start draft" }
+                                        .onFailure { statusMessage = repository.formatApiError(it) }
                                     busy = false
                                 }
                             },
@@ -287,6 +324,14 @@ fun ResolverScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("FILTERS", style = MaterialTheme.typography.labelSmall, color = ShmandelColors.Accent)
+                        Text(currentDraft.status, style = MaterialTheme.typography.labelSmall, color = ShmandelColors.OnSurfaceMuted)
+                    }
                     Text("Max budget", style = MaterialTheme.typography.titleSmall, color = ShmandelColors.OnBackground)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         (1..4).forEach { b ->
@@ -301,6 +346,18 @@ fun ResolverScreen(
                             )
                         }
                     }
+                    Text("Radius: $maxRadiusKm km", style = MaterialTheme.typography.titleSmall, color = ShmandelColors.OnBackground)
+                    Slider(
+                        value = maxRadiusKm.toFloat(),
+                        onValueChange = { maxRadiusKm = it.roundToInt().coerceIn(1, 50) },
+                        valueRange = 1f..50f,
+                        steps = 48,
+                        colors = SliderDefaults.colors(
+                            thumbColor = ShmandelColors.Accent,
+                            activeTrackColor = ShmandelColors.Accent,
+                            inactiveTrackColor = ShmandelColors.SurfaceVariant,
+                        ),
+                    )
                     Text("Setting", style = MaterialTheme.typography.titleSmall, color = ShmandelColors.OnBackground)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(null to "Any", "INDOOR" to "Indoor", "OUTDOOR" to "Outdoor", "HYBRID" to "Hybrid").forEach { (envVal, label) ->
@@ -315,6 +372,22 @@ fun ResolverScreen(
                             )
                         }
                     }
+                    OutlinedTextField(
+                        value = vibe,
+                        onValueChange = { vibe = it },
+                        placeholder = { Text("Optional vibe (e.g. cozy)", color = ShmandelColors.OnSurfaceMuted) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ShmandelColors.Accent.copy(alpha = 0.7f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                            focusedContainerColor = ShmandelColors.Surface.copy(alpha = 0.55f),
+                            unfocusedContainerColor = ShmandelColors.Surface.copy(alpha = 0.45f),
+                            focusedTextColor = ShmandelColors.OnBackground,
+                            unfocusedTextColor = ShmandelColors.OnBackground,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -324,8 +397,13 @@ fun ResolverScreen(
                             .liquidClickable(enabled = !busy) {
                                 scope.launch {
                                     busy = true
-                                    val originLat = candidates.firstOrNull()?.lat ?: 37.7749
-                                    val originLng = candidates.firstOrNull()?.lng ?: -122.4194
+                                    val coord = if (hasLocationPermission(context)) {
+                                        requestOneShotLocation(context)
+                                    } else {
+                                        null
+                                    }
+                                    val originLat = coord?.first ?: candidates.firstOrNull()?.lat ?: 0.0
+                                    val originLng = coord?.second ?: candidates.firstOrNull()?.lng ?: 0.0
                                     runCatching {
                                         repository.updateDraftFilters(
                                             draftId = currentDraft.id,
@@ -334,7 +412,7 @@ fun ResolverScreen(
                                             originLat = originLat,
                                             originLng = originLng,
                                             environment = environment,
-                                            vibe = null,
+                                            vibe = vibe.trim().takeIf { it.isNotEmpty() },
                                         )
                                     }.onSuccess { filtered ->
                                         candidates = filtered
@@ -342,7 +420,7 @@ fun ResolverScreen(
                                         showFilters = false
                                         statusMessage = "${filtered.size} spots match"
                                     }.onFailure {
-                                        statusMessage = it.message ?: "Filter update failed"
+                                        statusMessage = repository.formatApiError(it)
                                     }
                                     busy = false
                                 }
@@ -377,7 +455,7 @@ fun ResolverScreen(
                             cardIndex++
                             statusMessage = null
                         }
-                        .onFailure { statusMessage = it.message ?: "Vote failed" }
+                        .onFailure { statusMessage = repository.formatApiError(it) }
                     busy = false
                 }
             }
@@ -635,7 +713,7 @@ fun ResolverScreen(
                                     }
                                 }
                             }
-                            .onFailure { statusMessage = it.message ?: "Lock failed" }
+                            .onFailure { statusMessage = repository.formatApiError(it) }
                         busy = false
                     }
                 },

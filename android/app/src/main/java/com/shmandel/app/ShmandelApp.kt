@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.shmandel.app.core.db.AppDatabase
+import com.shmandel.app.core.fcm.BackgroundSyncWorker
 import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.core.network.ApiService
 import com.shmandel.app.core.network.AuthInterceptor
@@ -35,6 +36,7 @@ class ShmandelApp : Application(), ImageLoaderFactory {
         super.onCreate()
         ShmandelConfig.init(this)
         ShmandelNotifications.ensureChannels(this)
+        BackgroundSyncWorker.schedule(this)
         db = AppDatabase.build(this)
         okHttpClient = OkHttpClient.Builder()
             .addInterceptor { chain ->

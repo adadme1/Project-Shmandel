@@ -6,6 +6,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import com.shmandel.app.ShmandelApp
 import kotlinx.coroutines.withTimeout
+import retrofit2.HttpException
 
 object WidgetActionParams {
     val MODE = ActionParameters.Key<String>("mode")
@@ -24,8 +25,18 @@ object WidgetActionParams {
 class RefreshWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val app = context.applicationContext as? ShmandelApp ?: return
-        val ok = runCatching { withTimeout(8_000L) { app.repository.syncAll() } }.isSuccess
-        ShmandelWidgetState.setActionFeedback(context, if (ok) "Synced" else "Offline")
+        val res = runCatching { withTimeout(8_000L) { app.repository.syncAll() } }
+        val err = res.exceptionOrNull()
+        if (err == null) {
+            ShmandelWidgetState.setLastSyncError(context, null)
+            ShmandelWidgetState.setActionFeedback(context, "Synced")
+        } else if (err is HttpException && err.code() in listOf(401, 403)) {
+            ShmandelWidgetState.setLastSyncError(context, "401 · Check Settings token")
+            ShmandelWidgetState.setActionFeedback(context, "401")
+        } else {
+            ShmandelWidgetState.setLastSyncError(context, "Offline")
+            ShmandelWidgetState.setActionFeedback(context, "Offline")
+        }
         ShmandelWidgetState.updateAllWidgets(context)
     }
 }

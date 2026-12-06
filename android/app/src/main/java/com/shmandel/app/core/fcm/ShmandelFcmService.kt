@@ -10,6 +10,7 @@ import com.shmandel.app.ShmandelApp
 import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.network.parseIsoEpochMs
+import com.shmandel.app.core.network.parseWaypoints
 import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,11 +71,15 @@ class ShmandelFcmService : FirebaseMessagingService() {
                         applicationContext,
                         relicId,
                         data["initiator_name"],
+                        expiresAt,
                     )
                 }
 
                 "RELIC_CRYSTALLIZED" -> {
                     val relicId = data["relic_id"]
+                    if (relicId != null) {
+                        ShmandelNotifications.markCrystallizedNotified(applicationContext, relicId)
+                    }
                     val synced = withTimeoutOrNull(8_000L) {
                         runCatching { app.repository.syncRelics() }.isSuccess
                     } == true
@@ -102,11 +107,17 @@ class ShmandelFcmService : FirebaseMessagingService() {
                     if (relicId != null) {
                         ShmandelNotifications.cancelDarkroomExpiry(applicationContext, relicId)
                         if (!app.repository.consumeSelfCrystallized(relicId)) {
+                            val stored = app.db.relicDao().getById(relicId)
+                            val captionText = listOfNotNull(
+                                stored?.u1Caption?.trim()?.takeIf { it.isNotEmpty() },
+                                stored?.u2Caption?.trim()?.takeIf { it.isNotEmpty() },
+                            ).joinToString(" / ").takeIf { it.isNotEmpty() }
                             val previewBitmap = loadPreviewBitmap(app, data["thumb_u2"] ?: data["thumb_u1"])
                             ShmandelNotifications.showRelicCrystallized(
                                 applicationContext,
                                 relicId,
                                 previewBitmap,
+                                captionText,
                             )
                         }
                     }
@@ -128,13 +139,16 @@ class ShmandelFcmService : FirebaseMessagingService() {
                 }
 
                 "QUEST_MATCHED" -> {
+                    val questId = data["quest_id"]
+                    if (questId != null) {
+                        ShmandelNotifications.markQuestMatchedNotified(applicationContext, questId)
+                    }
                     app.repository.clearPartnerLockedPrompt()
                     ShmandelWidgetState.saveCachedDraft(applicationContext, null)
                     ShmandelNotifications.cancelDraftLockedNotification(applicationContext)
                     val synced = withTimeoutOrNull(8_000L) {
                         runCatching { app.repository.syncActiveQuest() }.isSuccess
                     } == true
-                    val questId = data["quest_id"]
                     if (!synced && questId != null) {
                         val title = data["title"] ?: "New Quest"
                         app.db.questDao().clearAll()
@@ -151,10 +165,16 @@ class ShmandelFcmService : FirebaseMessagingService() {
                         ShmandelWidgetState.updateAllWidgets(applicationContext)
                     }
                     if (questId != null && !app.repository.consumeSelfMatchedQuest(questId)) {
+                        val storedQuest = app.db.questDao().getActive()?.takeIf { it.id == questId }
+                        val clue = storedQuest?.let { q ->
+                            parseWaypoints(q.waypointsJson).firstOrNull { it.seq == q.currentStep }?.clue
+                        }
                         ShmandelNotifications.showQuestMatched(
                             applicationContext,
                             questId,
-                            data["title"],
+                            data["title"] ?: storedQuest?.title,
+                            clue,
+                            storedQuest?.fogOfWar == true,
                         )
                     }
                 }

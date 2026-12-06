@@ -106,12 +106,13 @@ class MainActivity : ComponentActivity() {
 
                 suspend fun doSync() {
                     errorMessage = runCatching { repo.syncAll() }.exceptionOrNull()?.let {
-                        "Sync failed: ${it.message ?: it.javaClass.simpleName}".take(160)
+                        repo.formatApiError(it).take(160)
                     }
                     userName = repo.currentUserName
                 }
                 var selectedRelic by remember { mutableStateOf<RelicEntity?>(null) }
                 var preselectedSpotId by remember { mutableStateOf<String?>(null) }
+                var initialSyncDone by remember { mutableStateOf(false) }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) {}
@@ -129,24 +130,36 @@ class MainActivity : ComponentActivity() {
                     syncing = true
                     doSync()
                     syncing = false
+                    initialSyncDone = true
                 }
 
                 // Silent foreground poll every 45s while resumed, plus sync on resume (mirrors iOS).
                 LaunchedEffect(lifecycleOwner) {
                     lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        if (!initialSyncDone) {
+                            delay(45_000L)
+                        }
                         while (true) {
-                            runCatching { repo.syncAll() }.onSuccess { errorMessage = null }
+                            runCatching { repo.syncAll() }.onSuccess {
+                                errorMessage = null
+                                userName = repo.currentUserName
+                            }
                             delay(45_000L)
                         }
                     }
                 }
 
+                var deepLinkSyncAttempted by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(deepLinkOpenRelicId, relics) {
                     val targetId = deepLinkOpenRelicId ?: return@LaunchedEffect
                     val match = relics.firstOrNull { it.id == targetId }
                     if (match != null) {
                         selectedRelic = match
                         deepLinkOpenRelicId = null
+                        deepLinkSyncAttempted = null
+                    } else if (deepLinkSyncAttempted != targetId) {
+                        deepLinkSyncAttempted = targetId
+                        runCatching { repo.syncRelics() }
                     }
                 }
 
@@ -229,11 +242,13 @@ class MainActivity : ComponentActivity() {
                                         onNewCapture = {
                                             deepLinkCaptureRelicId = null
                                             captureQuestId = null
+                                            captureSource = null
                                             showCapture = true
                                         },
                                         onRespondCapture = { relicId ->
                                             deepLinkCaptureRelicId = relicId
                                             captureQuestId = null
+                                            captureSource = null
                                             showCapture = true
                                         },
                                         onSelectRelic = { selectedRelic = it },
@@ -248,6 +263,7 @@ class MainActivity : ComponentActivity() {
                                                 onSnapForQuest = { qId ->
                                                     deepLinkCaptureRelicId = null
                                                     captureQuestId = qId
+                                                    captureSource = null
                                                     showCapture = true
                                                 },
                                             )
@@ -264,6 +280,7 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     TAB_MAP -> CodexMapScreen(
+                                        repository = repo,
                                         relics = relics,
                                         spots = spots,
                                         onSelectRelic = { selectedRelic = it },
@@ -304,6 +321,7 @@ class MainActivity : ComponentActivity() {
                         RelicDetailDialog(
                             relic = relic,
                             mediaUrl = repo::mediaUrl,
+                            fullPhotoUrl = repo::fullPhotoUrl,
                             onDismiss = { selectedRelic = null },
                         )
                     }
@@ -318,9 +336,35 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val data = intent?.data
+        if (data?.scheme == "shmandel") {
+            when (data.host) {
+                "capture" -> {
+                    activeTab = TAB_CODEX
+                    deepLinkCaptureRelicId = data.getQueryParameter("relic_id")?.takeIf { it.isNotBlank() }
+                    captureQuestId = data.getQueryParameter("quest_id")?.takeIf { it.isNotBlank() }
+                    captureSource = data.getQueryParameter("source")?.takeIf { it.isNotBlank() }
+                    showCapture = true
+                }
+                "forge" -> {
+                    showCapture = false
+                    activeTab = TAB_FORGE
+                }
+                "codex" -> {
+                    showCapture = false
+                    activeTab = TAB_CODEX
+                    data.getQueryParameter("relic_id")?.takeIf { it.isNotBlank() }?.let {
+                        deepLinkOpenRelicId = it
+                    }
+                }
+            }
+            return
+        }
         val relicId = intent?.getStringExtra(EXTRA_OPEN_CAPTURE_RELIC_ID)
         if (!relicId.isNullOrBlank()) {
             deepLinkCaptureRelicId = relicId
+            captureQuestId = null
+            captureSource = intent.getStringExtra(EXTRA_CAPTURE_SOURCE)
             showCapture = true
             return
         }

@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -43,7 +46,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.shmandel.app.core.network.ShmandelRepository
@@ -64,6 +70,7 @@ fun CaptureScreen(
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
     var pendingFile by remember { mutableStateOf<File?>(null) }
@@ -71,8 +78,9 @@ fun CaptureScreen(
     var capturedUri by remember { mutableStateOf<Uri?>(null) }
     var caption by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
+    var flipping by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    var attachLocation by remember { mutableStateOf(false) }
+    var attachLocation by remember { mutableStateOf(hasLocationPermission(context)) }
     var didAutoOpen by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -119,7 +127,7 @@ fun CaptureScreen(
         takePictureLauncher.launch(uri)
     }
 
-    LaunchedEffect(initialSource) {
+    LaunchedEffect(initialSource, relicId, questId) {
         if (didAutoOpen || capturedFile != null || initialSource == null) return@LaunchedEffect
         didAutoOpen = true
         when (initialSource) {
@@ -170,12 +178,42 @@ fun CaptureScreen(
                 tintAlpha = 0.45f,
             ) {
                 if (capturedUri != null) {
-                    AsyncImage(
-                        model = capturedUri,
-                        contentDescription = "Captured photo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AsyncImage(
+                            model = capturedUri,
+                            contentDescription = "Captured photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                .liquidClickable(enabled = !uploading && !flipping) {
+                                    val current = capturedFile ?: return@liquidClickable
+                                    flipping = true
+                                    scope.launch {
+                                        runCatching { flipFileHorizontally(context, current) }
+                                            .onSuccess { flipped ->
+                                                capturedFile = flipped
+                                                capturedUri = Uri.fromFile(flipped)
+                                            }
+                                        flipping = false
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "⇄",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                            )
+                        }
+                    }
                 } else {
                     Column(
                         modifier = Modifier.align(Alignment.Center),
@@ -211,6 +249,8 @@ fun CaptureScreen(
                 placeholder = { Text("Add a caption...", color = ShmandelColors.OnSurfaceMuted) },
                 singleLine = true,
                 enabled = !uploading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = ShmandelColors.Accent.copy(alpha = 0.7f),
@@ -276,40 +316,58 @@ fun CaptureScreen(
             }
         }
 
-        Row(
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (capturedFile == null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 LiquidGlass(
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
-                        .liquidClickable(enabled = !uploading) { pickImageLauncher.launch("image/*") },
+                        .height(48.dp)
+                        .liquidClickable(enabled = !uploading && !flipping) {
+                            focusManager.clearFocus()
+                            launchCamera()
+                        },
                     shape = RoundedCornerShape(999.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Library", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnBackground)
+                        Text(
+                            text = if (capturedFile == null) "Camera" else "Retake",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ShmandelColors.OnBackground,
+                        )
                     }
                 }
-            }
-            if (capturedFile != null) {
                 LiquidGlass(
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
-                        .liquidClickable(enabled = !uploading) { launchCamera() },
+                        .height(48.dp)
+                        .liquidClickable(enabled = !uploading && !flipping) {
+                            focusManager.clearFocus()
+                            pickImageLauncher.launch("image/*")
+                        },
                     shape = RoundedCornerShape(999.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Retake", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnBackground)
+                        Text(
+                            text = "Library",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ShmandelColors.OnBackground,
+                        )
                     }
                 }
             }
-            val canUpload = capturedFile != null && !uploading
+
+            val canUpload = capturedFile != null && !uploading && !flipping
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(
@@ -320,6 +378,7 @@ fun CaptureScreen(
                         }
                     )
                     .liquidClickable(enabled = canUpload) {
+                        focusManager.clearFocus()
                         val file = capturedFile ?: return@liquidClickable
                         uploading = true
                         errorMsg = null
@@ -340,7 +399,7 @@ fun CaptureScreen(
                                 onDone()
                             }.onFailure { err ->
                                 uploading = false
-                                errorMsg = err.message ?: "Upload failed"
+                                errorMsg = repository.formatApiError(err)
                             }
                         }
                     },

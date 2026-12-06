@@ -42,6 +42,7 @@ data class WidgetSnapshot(
     val hasUnseenRelic: Boolean,
     val hasUnseenQuest: Boolean,
     val hasUnseenDraft: Boolean,
+    val syncError: String? = null,
     val actionFeedback: String?,
     val viewMode: String,
 ) {
@@ -81,6 +82,7 @@ object ShmandelWidgetState {
     private const val KEY_SEEN_QUESTS = "widget_seen_quest_keys"
     private const val KEY_SEEN_DRAFTS = "widget_seen_draft_keys"
     private const val KEY_SEEN_SEEDED = "widget_seen_seeded"
+    private const val KEY_LAST_SYNC_ERROR = "widget_last_sync_error"
 
     private const val FEEDBACK_TTL_MS = 6_000L
     private const val ONE_DAY_MS = 86_400_000L
@@ -177,6 +179,19 @@ object ShmandelWidgetState {
         val msg = p.getString(KEY_ACTION_FEEDBACK, null)?.takeIf { it.isNotBlank() } ?: return null
         val ts = p.getLong(KEY_ACTION_FEEDBACK_TS, 0L)
         return if (System.currentTimeMillis() - ts <= FEEDBACK_TTL_MS) msg else null
+    }
+
+    fun getLastSyncError(context: Context): String? =
+        prefs(context).getString(KEY_LAST_SYNC_ERROR, null)?.takeIf { it.isNotBlank() }
+
+    fun setLastSyncError(context: Context, error: String?) {
+        val edit = prefs(context).edit()
+        if (error.isNullOrBlank()) {
+            edit.remove(KEY_LAST_SYNC_ERROR)
+        } else {
+            edit.putString(KEY_LAST_SYNC_ERROR, error)
+        }
+        edit.apply()
     }
 
     fun saveCachedDraft(context: Context, draft: DraftDto?) {
@@ -288,6 +303,7 @@ object ShmandelWidgetState {
             hasUnseenRelic = hasUnseenRelic,
             hasUnseenQuest = hasUnseenQuest,
             hasUnseenDraft = hasUnseenDraft,
+            syncError = getLastSyncError(app),
             actionFeedback = currentActionFeedback(app),
             viewMode = getPulseViewMode(app),
         )

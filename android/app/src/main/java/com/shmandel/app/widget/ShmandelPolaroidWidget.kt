@@ -74,7 +74,7 @@ class ShmandelPolaroidWidget : GlanceAppWidget() {
             val rootIntent = if (selected != null) {
                 openCodexIntent(context, selected.id)
             } else {
-                openCaptureIntent(context)
+                openCaptureIntent(context, source = "camera")
             }
 
             Box(
@@ -112,7 +112,7 @@ class ShmandelPolaroidWidget : GlanceAppWidget() {
                         )
                     }
                 } else {
-                    PolaroidEmptyBody(context = context, compact = isSmall)
+                    PolaroidEmptyBody(context = context, syncError = snapshot.syncError, compact = isSmall)
                 }
             }
         }
@@ -273,7 +273,8 @@ private fun PolaroidMediumBody(
     val dateLabel = ShmandelWidgetState.formatFilmDate(relic.crystallizedAtEpochMs ?: relic.expiresAtEpochMs)
     val caption = formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
     val codexAction = actionStartActivity(openCodexIntent(context, relic.id))
-    val captureAction = actionStartActivity(openCaptureIntent(context))
+    val cameraAction = actionStartActivity(openCaptureIntent(context, source = "camera"))
+    val libraryAction = actionStartActivity(openCaptureIntent(context, source = "library"))
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(
@@ -372,24 +373,50 @@ private fun PolaroidMediumBody(
                 )
             }
             Spacer(modifier = GlanceModifier.width(8.dp))
-            Box(
+            Column(
                 modifier = GlanceModifier
-                    .width(54.dp)
-                    .fillMaxHeight()
-                    .background(ImageProvider(R.drawable.widget_pill_accent))
-                    .clickable(captureAction),
-                contentAlignment = Alignment.Center,
+                    .width(52.dp)
+                    .fillMaxHeight(),
             ) {
-                Text(
-                    text = "Snap",
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = ColorProvider(ShmandelColors.OnAccent),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    ),
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .defaultWeight()
+                        .background(ImageProvider(R.drawable.widget_pill_accent))
+                        .clickable(cameraAction),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Snap",
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = ColorProvider(ShmandelColors.OnAccent),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        ),
+                    )
+                }
+                Spacer(modifier = GlanceModifier.height(5.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .defaultWeight()
+                        .background(ImageProvider(R.drawable.widget_pill_muted))
+                        .clickable(libraryAction),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Upload",
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = ColorProvider(ShmandelColors.OnBackground),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        ),
+                    )
+                }
             }
         }
 
@@ -422,7 +449,8 @@ private fun PolaroidLargeBody(
     val dateLabel = ShmandelWidgetState.formatFilmDate(relic.crystallizedAtEpochMs ?: relic.expiresAtEpochMs)
     val caption = formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
     val codexAction = actionStartActivity(openCodexIntent(context, relic.id))
-    val captureAction = actionStartActivity(openCaptureIntent(context))
+    val cameraAction = actionStartActivity(openCaptureIntent(context, source = "camera"))
+    val libraryAction = actionStartActivity(openCaptureIntent(context, source = "library"))
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(
@@ -557,31 +585,40 @@ private fun PolaroidLargeBody(
                 ),
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
+            WidgetMutedPill(
+                text = "Upload",
+                compact = true,
+                onClick = libraryAction,
+            )
+            Spacer(modifier = GlanceModifier.width(6.dp))
             WidgetAccentPill(
                 text = "Camera",
                 compact = true,
-                onClick = captureAction,
+                onClick = cameraAction,
             )
         }
     }
 }
 
 @Composable
-private fun PolaroidEmptyBody(context: Context, compact: Boolean) {
-    val captureAction = actionStartActivity(openCaptureIntent(context))
+private fun PolaroidEmptyBody(context: Context, syncError: String?, compact: Boolean) {
+    val cameraAction = actionStartActivity(openCaptureIntent(context, source = "camera"))
+    val libraryAction = actionStartActivity(openCaptureIntent(context, source = "library"))
+    val isAuthError = syncError?.contains("401") == true || syncError?.contains("403") == true
+
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ImageProvider(R.drawable.widget_card_glass))
-            .clickable(captureAction)
+            .clickable(cameraAction)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WidgetStatusPill("Polaroids")
+        WidgetStatusPill(if (isAuthError) "Setup" else "Polaroids", highlighted = isAuthError)
         Spacer(modifier = GlanceModifier.height(8.dp))
         Text(
-            text = "Capture your first Relic",
+            text = if (isAuthError) "Open Settings & update token" else "Capture your first Relic",
             maxLines = 2,
             style = TextStyle(
                 color = ColorProvider(ShmandelColors.OnBackground),
@@ -590,13 +627,21 @@ private fun PolaroidEmptyBody(context: Context, compact: Boolean) {
                 textAlign = TextAlign.Center,
             ),
         )
-        if (!compact) {
+        if (!compact && !isAuthError) {
             Spacer(modifier = GlanceModifier.height(8.dp))
-            WidgetAccentPill(
-                text = "Camera",
-                compact = true,
-                onClick = captureAction,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WidgetMutedPill(
+                    text = "Camera",
+                    compact = true,
+                    onClick = cameraAction,
+                )
+                Spacer(modifier = GlanceModifier.width(8.dp))
+                WidgetMutedPill(
+                    text = "Upload",
+                    compact = true,
+                    onClick = libraryAction,
+                )
+            }
         }
     }
 }

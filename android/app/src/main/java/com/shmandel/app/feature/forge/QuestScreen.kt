@@ -82,7 +82,7 @@ fun QuestScreen(
                                     "Checked in. Next step unlocked."
                                 }
                             }
-                            .onFailure { feedback = it.message ?: "Check-in failed" }
+                            .onFailure { feedback = repository.formatApiError(it) }
                         checkingIn = false
                     }
                 } else {
@@ -90,8 +90,14 @@ fun QuestScreen(
                         if (last != null) {
                             scope.launch {
                                 runCatching { repository.checkinQuest(quest.id, last.latitude, last.longitude) }
-                                    .onSuccess { feedback = "Checked in" }
-                                    .onFailure { feedback = it.message ?: "Check-in failed" }
+                                    .onSuccess { updated ->
+                                        feedback = if (updated.status == "COMPLETED") {
+                                            "Quest completed"
+                                        } else {
+                                            "Checked in. Next step unlocked."
+                                        }
+                                    }
+                                    .onFailure { feedback = repository.formatApiError(it) }
                                 checkingIn = false
                             }
                         } else {
@@ -317,7 +323,7 @@ fun QuestScreen(
                         ),
                         RoundedCornerShape(999.dp),
                     )
-                    .liquidClickable(enabled = !checkingIn) {
+                    .liquidClickable(enabled = !checkingIn && quest.status != "COMPLETED") {
                         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         if (fine || coarse) {

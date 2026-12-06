@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.shmandel.app.core.db.AppDatabase
+import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.core.network.ApiService
 import com.shmandel.app.core.network.AuthInterceptor
 import com.shmandel.app.core.network.ShmandelRepository
@@ -30,6 +31,7 @@ class ShmandelApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        ShmandelNotifications.ensureChannels(this)
         db = AppDatabase.build(this)
         okHttpClient = OkHttpClient.Builder()
             .addInterceptor(AuthInterceptor { BuildConfig.AUTH_TOKEN })

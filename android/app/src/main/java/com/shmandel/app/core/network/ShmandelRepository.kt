@@ -2,13 +2,18 @@ package com.shmandel.app.core.network
 
 import android.content.Context
 import androidx.glance.appwidget.updateAll
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import com.shmandel.app.BuildConfig
 import com.shmandel.app.core.db.AppDatabase
 import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.db.SpotEntity
+import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.widget.ShmandelWidget
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -23,6 +28,28 @@ class ShmandelRepository(
     @Volatile
     var currentUserId: String? = null
         private set
+
+    @Volatile
+    private var lastSelfCrystallizedRelicId: String? = null
+
+    @Volatile
+    private var lastSelfMatchedQuestId: String? = null
+
+    fun consumeSelfCrystallized(relicId: String): Boolean {
+        if (lastSelfCrystallizedRelicId == relicId) {
+            lastSelfCrystallizedRelicId = null
+            return true
+        }
+        return false
+    }
+
+    fun consumeSelfMatchedQuest(questId: String): Boolean {
+        if (lastSelfMatchedQuestId == questId) {
+            lastSelfMatchedQuestId = null
+            return true
+        }
+        return false
+    }
 
     fun observeRelics(): Flow<List<RelicEntity>> = db.relicDao().observeAll()
 
@@ -126,9 +153,11 @@ class ShmandelRepository(
         val res = api.lockDraft(draftId)
         val quest = res.quest?.toEntity()
         if (quest != null) {
+            lastSelfMatchedQuestId = quest.id
             db.questDao().clearAll()
             db.questDao().upsert(quest)
             clearPartnerLockedPrompt()
+            ShmandelNotifications.cancelDraftLockedNotification(context)
         }
         ShmandelWidget().updateAll(context)
         return res
@@ -157,6 +186,7 @@ class ShmandelRepository(
         val uid = currentUserId
         val relics = api.getRelics().items.map { it.toEntity(uid) }
         db.relicDao().upsertAll(relics)
+        ShmandelNotifications.reconcileDarkroomReminders(context, relics)
         ShmandelWidget().updateAll(context)
     }
 
@@ -184,6 +214,12 @@ class ShmandelRepository(
             file = filePart,
         )
         val entity = dto.toEntity(currentUserId)
+        if (entity.status == "CRYSTALLIZED") {
+            lastSelfCrystallizedRelicId = entity.id
+        }
+        if (entity.mySubmitted || entity.status != "DEVELOPING") {
+            ShmandelNotifications.cancelDarkroomExpiry(context, entity.id)
+        }
         db.relicDao().upsert(entity)
         ShmandelWidget().updateAll(context)
         return entity
@@ -191,5 +227,16 @@ class ShmandelRepository(
 
     suspend fun registerFcmToken(token: String) {
         api.registerFcmToken(FcmTokenRequest(fcmToken = token))
+    }
+
+    fun syncFcmToken(scope: CoroutineScope) {
+        runCatching {
+            if (FirebaseApp.getApps(context).isEmpty()) return
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (!token.isNullOrBlank()) {
+                    scope.launch { runCatching { registerFcmToken(token) } }
+                }
+            }
+        }
     }
 }

@@ -6,6 +6,8 @@ venv/
 .pytest_cache/
 *.db
 .env
+backend/data/*.json
+*-firebase-adminsdk-*.json
 
 # Android / Gradle
 android/.gradle/

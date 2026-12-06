@@ -1,9 +1,15 @@
 package com.shmandel.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -67,6 +73,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private var deepLinkCaptureRelicId by mutableStateOf<String?>(null)
+    private var deepLinkOpenRelicId by mutableStateOf<String?>(null)
     private var captureQuestId by mutableStateOf<String?>(null)
     private var showCapture by mutableStateOf(false)
     private var activeTab by mutableStateOf(TAB_CODEX)
@@ -87,11 +94,32 @@ class MainActivity : ComponentActivity() {
                 var syncing by remember { mutableStateOf(false) }
                 var selectedRelic by remember { mutableStateOf<RelicEntity?>(null) }
                 var preselectedSpotId by remember { mutableStateOf<String?>(null) }
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) {}
 
                 LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    repo.syncFcmToken(scope)
                     syncing = true
                     runCatching { repo.syncAll() }
                     syncing = false
+                }
+
+                LaunchedEffect(deepLinkOpenRelicId, relics) {
+                    val targetId = deepLinkOpenRelicId ?: return@LaunchedEffect
+                    val match = relics.firstOrNull { it.id == targetId }
+                    if (match != null) {
+                        selectedRelic = match
+                        deepLinkOpenRelicId = null
+                    }
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -233,14 +261,23 @@ class MainActivity : ComponentActivity() {
             showCapture = true
             return
         }
+        val openRelicId = intent?.getStringExtra(EXTRA_OPEN_RELIC_ID)
+        if (!openRelicId.isNullOrBlank()) {
+            activeTab = TAB_CODEX
+            showCapture = false
+            deepLinkOpenRelicId = openRelicId
+            return
+        }
         val tab = intent?.getStringExtra(EXTRA_OPEN_TAB)
         if (tab in listOf(TAB_CODEX, TAB_FORGE, TAB_MAP)) {
+            showCapture = false
             activeTab = tab!!
         }
     }
 
     companion object {
         const val EXTRA_OPEN_CAPTURE_RELIC_ID = "open_capture_relic_id"
+        const val EXTRA_OPEN_RELIC_ID = "open_relic_id"
         const val EXTRA_OPEN_TAB = "open_tab"
         const val TAB_CODEX = "codex"
         const val TAB_FORGE = "forge"

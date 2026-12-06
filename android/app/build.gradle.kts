@@ -86,4 +86,11 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // WorkManager (keep 2.9.1 for compileSdk 34)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

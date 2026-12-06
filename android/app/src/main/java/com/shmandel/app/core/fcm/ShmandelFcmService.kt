@@ -1,6 +1,10 @@
 package com.shmandel.app.core.fcm
 
+import androidx.core.graphics.drawable.toBitmap
 import androidx.glance.appwidget.updateAll
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.size.Precision
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.shmandel.app.ShmandelApp
@@ -12,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ShmandelFcmService : FirebaseMessagingService() {
 
@@ -29,10 +35,10 @@ class ShmandelFcmService : FirebaseMessagingService() {
         if (data.isEmpty()) return
         val app = applicationContext as? ShmandelApp ?: return
 
-        scope.launch {
+        runBlocking(Dispatchers.IO) {
             when (data["type"]) {
                 "RELIC_UNEXPOSED" -> {
-                    val relicId = data["relic_id"] ?: return@launch
+                    val relicId = data["relic_id"] ?: return@runBlocking
                     val existing = app.db.relicDao().getById(relicId)
                     val expiresAt = parseIsoEpochMs(data["expires_at"])
                         ?: existing?.expiresAtEpochMs
@@ -55,12 +61,25 @@ class ShmandelFcmService : FirebaseMessagingService() {
                         )
                     )
                     ShmandelWidget().updateAll(applicationContext)
+                    ShmandelNotifications.scheduleDarkroomExpiry(
+                        applicationContext,
+                        relicId,
+                        expiresAt,
+                        replace = true,
+                    )
+                    ShmandelNotifications.showRelicUnexposed(
+                        applicationContext,
+                        relicId,
+                        data["initiator_name"],
+                    )
                 }
 
                 "RELIC_CRYSTALLIZED" -> {
-                    val synced = runCatching { app.repository.syncRelics() }.isSuccess
-                    if (!synced) {
-                        val relicId = data["relic_id"] ?: return@launch
+                    val relicId = data["relic_id"]
+                    val synced = withTimeoutOrNull(8_000L) {
+                        runCatching { app.repository.syncRelics() }.isSuccess
+                    } == true
+                    if (!synced && relicId != null) {
                         val existing = app.db.relicDao().getById(relicId)
                         app.db.relicDao().upsert(
                             RelicEntity(
@@ -81,19 +100,39 @@ class ShmandelFcmService : FirebaseMessagingService() {
                         )
                         ShmandelWidget().updateAll(applicationContext)
                     }
+                    if (relicId != null) {
+                        ShmandelNotifications.cancelDarkroomExpiry(applicationContext, relicId)
+                        if (!app.repository.consumeSelfCrystallized(relicId)) {
+                            val previewBitmap = loadPreviewBitmap(app, data["thumb_u2"] ?: data["thumb_u1"])
+                            ShmandelNotifications.showRelicCrystallized(
+                                applicationContext,
+                                relicId,
+                                previewBitmap,
+                            )
+                        }
+                    }
                 }
 
                 "DRAFT_PARTNER_LOCKED" -> {
-                    val draftId = data["draft_id"] ?: return@launch
-                    app.repository.setPartnerLockedPrompt(draftId, data["partner_name"])
+                    val draftId = data["draft_id"] ?: return@runBlocking
+                    val partnerName = data["partner_name"]
+                    app.repository.setPartnerLockedPrompt(draftId, partnerName)
                     ShmandelWidget().updateAll(applicationContext)
+                    ShmandelNotifications.showDraftPartnerLocked(
+                        applicationContext,
+                        draftId,
+                        partnerName,
+                    )
                 }
 
                 "QUEST_MATCHED" -> {
                     app.repository.clearPartnerLockedPrompt()
-                    val synced = runCatching { app.repository.syncActiveQuest() }.isSuccess
-                    if (!synced) {
-                        val questId = data["quest_id"] ?: return@launch
+                    ShmandelNotifications.cancelDraftLockedNotification(applicationContext)
+                    val synced = withTimeoutOrNull(8_000L) {
+                        runCatching { app.repository.syncActiveQuest() }.isSuccess
+                    } == true
+                    val questId = data["quest_id"]
+                    if (!synced && questId != null) {
                         val title = data["title"] ?: "New Quest"
                         app.db.questDao().clearAll()
                         app.db.questDao().upsert(
@@ -108,8 +147,30 @@ class ShmandelFcmService : FirebaseMessagingService() {
                         )
                         ShmandelWidget().updateAll(applicationContext)
                     }
+                    if (questId != null && !app.repository.consumeSelfMatchedQuest(questId)) {
+                        ShmandelNotifications.showQuestMatched(
+                            applicationContext,
+                            questId,
+                            data["title"],
+                        )
+                    }
                 }
             }
         }
     }
+
+    private suspend fun loadPreviewBitmap(app: ShmandelApp, thumbFilename: String?) =
+        app.repository.mediaUrl(thumbFilename)?.let { url ->
+            withTimeoutOrNull(3_000L) {
+                runCatching {
+                    val request = ImageRequest.Builder(app)
+                        .data(url)
+                        .size(400, 400)
+                        .precision(Precision.INEXACT)
+                        .allowHardware(false)
+                        .build()
+                    (app.imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
+                }.getOrNull()
+            }
+        }
 }

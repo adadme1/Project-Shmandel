@@ -1,3 +1,5 @@
+import secrets
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session, select
@@ -18,7 +20,12 @@ def get_current_user(
 ) -> User:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
-    user = session.exec(select(User).where(User.token == credentials.credentials)).first()
-    if user is None:
+    provided = credentials.credentials
+    users = session.exec(select(User)).all()
+    matched: User | None = None
+    for user in users:
+        if secrets.compare_digest(user.token, provided):
+            matched = user
+    if matched is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
-    return user
+    return matched

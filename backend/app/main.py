@@ -581,29 +581,44 @@ def create_app(settings: Settings | None = None, fcm_sender: FcmSender | None = 
         yield
         engine.dispose()
 
-    app = FastAPI(title="Shmandel API", lifespan=lifespan)
+    app = FastAPI(
+        title="Shmandel API",
+        lifespan=lifespan,
+        docs_url="/docs" if cfg.enable_docs else None,
+        redoc_url="/redoc" if cfg.enable_docs else None,
+        openapi_url="/openapi.json" if cfg.enable_docs else None,
+    )
     app.state.settings = cfg
     app.state.engine = engine
     app.state.fcm = sender
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        return response
+
     app.include_router(router)
 
-    web_dir = Path(__file__).resolve().parent / "web"
+    if cfg.enable_pwa:
+        web_dir = Path(__file__).resolve().parent / "web"
 
-    @app.get("/", include_in_schema=False)
-    def pwa_index() -> FileResponse:
-        return FileResponse(web_dir / "index.html", media_type="text/html")
+        @app.get("/", include_in_schema=False)
+        def pwa_index() -> FileResponse:
+            return FileResponse(web_dir / "index.html", media_type="text/html")
 
-    @app.get("/manifest.webmanifest", include_in_schema=False)
-    def pwa_manifest() -> FileResponse:
-        return FileResponse(web_dir / "manifest.webmanifest", media_type="application/manifest+json")
+        @app.get("/manifest.webmanifest", include_in_schema=False)
+        def pwa_manifest() -> FileResponse:
+            return FileResponse(web_dir / "manifest.webmanifest", media_type="application/manifest+json")
 
-    @app.get("/sw.js", include_in_schema=False)
-    def pwa_sw() -> FileResponse:
-        return FileResponse(web_dir / "sw.js", media_type="application/javascript")
+        @app.get("/sw.js", include_in_schema=False)
+        def pwa_sw() -> FileResponse:
+            return FileResponse(web_dir / "sw.js", media_type="application/javascript")
 
-    @app.get("/icon.svg", include_in_schema=False)
-    def pwa_icon() -> FileResponse:
-        return FileResponse(web_dir / "icon.svg", media_type="image/svg+xml")
+        @app.get("/icon.svg", include_in_schema=False)
+        def pwa_icon() -> FileResponse:
+            return FileResponse(web_dir / "icon.svg", media_type="image/svg+xml")
 
     return app
 

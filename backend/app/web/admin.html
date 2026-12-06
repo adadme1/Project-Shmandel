@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shmandel Local Admin</title>
+  <style>
+    :root {
+      --bg: #0E0F12; --surface: #17191F; --surface-2: #22252E;
+      --text: #F2F3F5; --muted: #9AA0AE; --outline: #2E323D;
+      --accent: #E07A5F; --on-accent: #120C0A; --danger: #E05A5A;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 60px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 22px; }
+    .pill { font-size: 12px; color: var(--accent); background: var(--surface); border: 1px solid var(--outline); border-radius: 999px; padding: 4px 10px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tabs button {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--outline);
+      border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .tabs button.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .card { background: var(--surface); border: 1px solid var(--outline); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+    input, select, textarea {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--outline);
+      border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit;
+    }
+    textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; }
+    .btn {
+      background: var(--accent); color: var(--on-accent); border: none; border-radius: 8px;
+      padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-sec { background: var(--surface-2); color: var(--text); border: 1px solid var(--outline); }
+    .btn-del { background: var(--danger); color: #fff; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--outline); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .thumb-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+    .thumb-pair img, .media-img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
+    .msg { padding: 8px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; background: var(--surface-2); border: 1px solid var(--outline); }
+    .msg.err { border-color: var(--danger); color: #ff8c8c; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="row">
+        <h1>Shmandel Local Admin</h1>
+        <span class="pill">LAN / Localhost Only</span>
+      </div>
+      <button class="btn btn-sec" id="refreshBtn">Refresh DB</button>
+    </header>
+
+    <div id="statusMsg" class="msg hidden"></div>
+
+    <div class="tabs" id="tabBar">
+      <button data-tab="relics" class="active">Relics</button>
+      <button data-tab="spots">Spots</button>
+      <button data-tab="quests">Quests</button>
+      <button data-tab="drafts">Drafts &amp; Votes</button>
+      <button data-tab="users">Users &amp; Tokens</button>
+      <button data-tab="media">Media Files</button>
+      <button data-tab="sql">Raw SQL</button>
+    </div>
+
+    <div id="content"></div>
+  </div>
+
+  <script>
+    const state = { tab: "relics", data: null };
+    const $ = (id) => document.getElementById(id);
+
+    function flash(text, isErr = false) {
+      const el = $("statusMsg");
+      el.textContent = text;
+      el.className = isErr ? "msg err" : "msg";
+      setTimeout(() => el.classList.add("hidden"), 4500);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`/admin/api${path}`, opts);
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(txt || `HTTP ${res.status}`);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    async function load() {
+      state.data = await api("/overview");
+      render();
+    }
+
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function render() {
+      if (!state.data) return;
+      document.querySelectorAll("#tabBar button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
+      const root = $("content");
+      if (state.tab === "relics") renderRelics(root);
+      else if (state.tab === "spots") renderSpots(root);
+      else if (state.tab === "quests") renderQuests(root);
+      else if (state.tab === "drafts") renderDrafts(root);
+      else if (state.tab === "users") renderUsers(root);
+      else if (state.tab === "media") renderMedia(root);
+      else if (state.tab === "sql") renderSql(root);
+    }
+
+    function renderRelics(root) {
+      const relics = state.data.relics;
+      root.innerHTML = `
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px;">Add / Upload Relic Photo</div>
+          <form id="uploadRelicForm" class="row">
+            <select name="user_id"><option value="u1">u1</option><option value="u2">u2</option></select>
+            <input name="relic_id" placeholder="Existing relic_id (optional)" style="width:220px;" />
+            <input name="caption" placeholder="Caption" />
+            <input name="lat" type="number" step="any" placeholder="Lat" style="width:95px;" />
+            <input name="lng" type="number" step="any" placeholder="Lng" style="width:95px;" />
+            <input name="file" type="file" accept="image/*" required />
+            <button class="btn" type="submit">Upload</button>
+          </form>
+        </div>
+        <div class="grid" id="relicsGrid"></div>
+      `;
+      $("uploadRelicForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        if (!fd.get("relic_id")) fd.delete("relic_id");
+        if (!fd.get("lat")) fd.delete("lat");
+        if (!fd.get("lng")) fd.delete("lng");
+        try {
+          await api("/relics/upload", { method: "POST", body: fd });
+          flash("Relic uploaded");
+          await load();
+        } catch (err) { flash(err.message, true); }
+      };
+      const grid = $("relicsGrid");
+      if (!relics.length) { grid.innerHTML = `<div class="card muted">No relics in DB.</div>`; return; }
+      for (const r of relics) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="row" style="justify-content:space-between;">
+            <span class="pill">${esc(r.status)}</span>
+            <span class="mono muted">${esc(r.id.slice(0, 8))}</span>
+          </div>
+          <div class="thumb-pair">
+            ${r.u1_thumb || r.u1_photo ? `<img src="/admin/api/media/${encodeURIComponent(r.u1_thumb || r.u1_photo)}" />` : `<div class="muted" style="padding:20px;text-align:center;">No u1</div>`}
+            ${r.u2_thumb || r.u2_photo ? `<img src="/admin/api/media/${encodeURIComponent(r.u2_thumb || r.u2_photo)}" />` : `<div class="muted" style="padding:20px;text-align:center;">No u2</div>`}
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <input data-f="u1_caption" value="${esc(r.u1_caption)}" placeholder="u1 caption" style="flex:1;" />
+            <input data-f="u2_caption" value="${esc(r.u2_caption)}" placeholder="u2 caption" style="flex:1;" />
+          </div>
+          <div class="row" style="margin-bottom:8px;">
+            <select data-f="status">
+              ${["DEVELOPING","CRYSTALLIZED","EXPIRED"].map((s) => `<option ${r.status===s?"selected":""}>${s}</option>`).join("")}
+            </select>
+            <button class="btn btn-sec" data-act="save">Save</button>
+            <button class="btn btn-del" data-act="del">Delete + Files</button>
+          </div>
+          <div class="mono muted">ID: ${esc(r.id)}</div>
+        `;
+        card.querySelector('[data-act="save"]').onclick = async () => {
+          try {
+            await api(`/relics/${r.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                status: card.querySelector('[data-f="status"]').value,
+                u1_caption: card.querySelector('[data-f="u1_caption"]').value,
+                u2_caption: card.querySelector('[data-f="u2_caption"]').value,
+              }),
+            });
+            flash("Relic updated");
+            await load();
+          } catch (err) { flash(err.message, true); }
+        };
+        card.querySelector('[data-act="del"]').onclick = async () => {
+          if (!confirm("Delete this relic and its photo files?")) return;
+          try {
+            await api(`/relics/${r.id}?delete_files=true`, { method: "DELETE" });
+            flash("Relic deleted");
+            await load();
+          } catch (err) { flash(err.message, true); }
+        };
+        grid.appendChild(card);
+      }
+    }
+
+    function renderSpots(root) {
+      const spots = state.data.spots;
+      root.innerHTML = `
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px;">Add Spot</div>
+          <form id="addSpotForm" class="row">
+            <input name="title" placeholder="Title" required />
+            <input name="category" placeholder="Category (cafe, bar...)" required />
+            <select name="environment"><option>INDOOR</option><option>OUTDOOR</option><option>HYBRID</option></select>
+            <input name="budget" type="number" min="1" max="4" value="2" style="width:70px;" required />
+            <input name="vibe" placeholder="Vibe" required />
+            <input name="lat" type="number" step="any" placeholder="Lat" style="width:110px;" required />
+            <input name="lng" type="number" step="any" placeholder="Lng" style="width:110px;" required />
+            <select name="created_by"><option value="u1">u1</option><option value="u2">u2</option></select>
+            <button class="btn" type="submit">Add Spot</button>
+          </form>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Title</th><th>Category / Vibe</th><th>Env / Budget</th><th>Coords</th><th>Actions</th></tr></thead>
+            <tbody id="spotsBody"></tbody>
+          </table>
+        </div>
+      `;
+      $("addSpotForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        try {
+          await api("/spots", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: fd.get("title"), category: fd.get("category"), environment: fd.get("environment"),
+              budget: Number(fd.get("budget")), vibe: fd.get("vibe"),
+              lat: Number(fd.get("lat")), lng: Number(fd.get("lng")), created_by: fd.get("created_by"),
+            }),
+          });
+          flash("Spot created");
+          await load();
+        } catch (err) { flash(err.message, true); }
+      };
+      const tbody = $("spotsBody");
+      for (const s of spots) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${esc(s.title)}</strong><div class="mono muted">${esc(s.id)}</div></td>
+          <td>${esc(s.category)} · ${esc(s.vibe)}</td>
+          <td>${esc(s.environment)} · $${s.budget}</td>
+          <td class="mono">${s.lat}, ${s.lng}</td>
+          <td><button class="btn btn-del">Delete</button></td>
+        `;
+        tr.querySelector("button").onclick = async () => {
+          if (!confirm(`Delete spot "${s.title}"?`)) return;
+          try { await api(`/spots/${s.id}`, { method: "DELETE" }); flash("Spot deleted"); await load(); }
+          catch (err) { flash(err.message, true); }
+        };
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderQuests(root) {
+      const quests = state.data.quests;
+      root.innerHTML = `
+        <div class="card">
+          <table>
+            <thead><tr><th>Title</th><th>Status</th><th>Step / Fog</th><th>Actions</th></tr></thead>
+            <tbody id="questsBody"></tbody>
+          </table>
+        </div>
+      `;
+      const tbody = $("questsBody");
+      if (!quests.length) { tbody.innerHTML = `<tr><td colspan="4" class="muted">No quests.</td></tr>`; return; }
+      for (const q of quests) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${esc(q.title)}</strong><div class="mono muted">${esc(q.id)}</div></td>
+          <td>
+            <select data-f="status">
+              <option ${q.status==="ACTIVE"?"selected":""}>ACTIVE</option>
+              <option ${q.status==="COMPLETED"?"selected":""}>COMPLETED</option>
+            </select>
+          </td>
+          <td>step <input data-f="step" type="number" value="${q.current_step}" style="width:60px;" /> · fog=${q.fog_of_war}</td>
+          <td class="row">
+            <button class="btn btn-sec" data-act="save">Save</button>
+            <button class="btn btn-del" data-act="del">Delete</button>
+          </td>
+        `;
+        tr.querySelector('[data-act="save"]').onclick = async () => {
+          try {
+            await api(`/quests/${q.id}`, {
+              method: "PUT", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                status: tr.querySelector('[data-f="status"]').value,
+                current_step: Number(tr.querySelector('[data-f="step"]').value),
+              }),
+            });
+            flash("Quest updated"); await load();
+          } catch (err) { flash(err.message, true); }
+        };
+        tr.querySelector('[data-act="del"]').onclick = async () => {
+          if (!confirm("Delete quest?")) return;
+          try { await api(`/quests/${q.id}`, { method: "DELETE" }); flash("Quest deleted"); await load(); }
+          catch (err) { flash(err.message, true); }
+        };
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderDrafts(root) {
+      const drafts = state.data.draft_sessions;
+      const votes = state.data.votes;
+      root.innerHTML = `
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px;">Draft Sessions (${drafts.length})</div>
+          <table>
+            <thead><tr><th>ID</th><th>Status</th><th>Locks</th><th>Fog</th><th>Actions</th></tr></thead>
+            <tbody id="draftsBody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px;">Votes (${votes.length})</div>
+          <table>
+            <thead><tr><th>Session</th><th>User</th><th>Spot</th><th>Vote</th><th>Actions</th></tr></thead>
+            <tbody id="votesBody"></tbody>
+          </table>
+        </div>
+      `;
+      const db = $("draftsBody");
+      for (const d of drafts) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="mono">${esc(d.id)}</td><td>${esc(d.status)}</td>
+          <td>u1=${d.u1_locked}, u2=${d.u2_locked}</td><td>${d.fog_of_war}</td>
+          <td><button class="btn btn-del">Delete</button></td>
+        `;
+        tr.querySelector("button").onclick = async () => {
+          try { await api(`/drafts/${d.id}`, { method: "DELETE" }); flash("Draft deleted"); await load(); }
+          catch (err) { flash(err.message, true); }
+        };
+        db.appendChild(tr);
+      }
+      const vb = $("votesBody");
+      for (const v of votes) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="mono">${esc(v.session_id.slice(0,8))}</td><td>${esc(v.user_id)}</td>
+          <td class="mono">${esc(v.spot_id.slice(0,8))}</td><td>${esc(v.vote)}</td>
+          <td><button class="btn btn-del">Delete</button></td>
+        `;
+        tr.querySelector("button").onclick = async () => {
+          try { await api(`/votes/${v.id}`, { method: "DELETE" }); flash("Vote deleted"); await load(); }
+          catch (err) { flash(err.message, true); }
+        };
+        vb.appendChild(tr);
+      }
+    }
+
+    function renderUsers(root) {
+      const users = state.data.users;
+      root.innerHTML = `
+        <div class="card">
+          <div class="muted" style="margin-bottom:10px;">
+            Changing a token here updates SQLite immediately. Update <code>backend/.env</code> too so restarts keep the same token.
+          </div>
+          <div id="usersList"></div>
+        </div>
+      `;
+      const list = $("usersList");
+      for (const u of users) {
+        const div = document.createElement("div");
+        div.className = "card";
+        div.innerHTML = `
+          <div class="row">
+            <strong style="width:36px;">${esc(u.id)}</strong>
+            <input data-f="name" value="${esc(u.name)}" placeholder="Name" />
+            <input data-f="token" value="${esc(u.token)}" placeholder="Bearer Token" style="flex:1;min-width:260px;" class="mono" />
+            <button class="btn btn-sec" data-act="gen">Random Token</button>
+            <button class="btn" data-act="save">Save</button>
+          </div>
+        `;
+        div.querySelector('[data-act="gen"]').onclick = () => {
+          const arr = new Uint8Array(24);
+          crypto.getRandomValues(arr);
+          const tok = btoa(String.fromCharCode(...arr)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+          div.querySelector('[data-f="token"]').value = tok;
+        };
+        div.querySelector('[data-act="save"]').onclick = async () => {
+          try {
+            await api(`/users/${u.id}`, {
+              method: "PUT", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: div.querySelector('[data-f="name"]').value,
+                token: div.querySelector('[data-f="token"]').value,
+              }),
+            });
+            flash(`Updated ${u.id}`); await load();
+          } catch (err) { flash(err.message, true); }
+        };
+        list.appendChild(div);
+      }
+    }
+
+    function renderMedia(root) {
+      const media = state.data.media;
+      root.innerHTML = `<div class="grid" id="mediaGrid"></div>`;
+      const grid = $("mediaGrid");
+      if (!media.length) { grid.innerHTML = `<div class="card muted">No media files on disk.</div>`; return; }
+      for (const m of media) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <img class="media-img" src="/admin/api/media/${encodeURIComponent(m.name)}" />
+          <div class="mono" style="margin:6px 0;word-break:break-all;">${esc(m.name)}</div>
+          <div class="row" style="justify-content:space-between;">
+            <span class="muted">${(m.size_bytes / 1024).toFixed(1)} KB · ${m.in_use ? "in use" : "orphan"}</span>
+            <button class="btn btn-del">Delete</button>
+          </div>
+        `;
+        card.querySelector("button").onclick = async () => {
+          if (!confirm(`Delete media file "${m.name}"?`)) return;
+          try { await api(`/media/${encodeURIComponent(m.name)}`, { method: "DELETE" }); flash("Media deleted"); await load(); }
+          catch (err) { flash(err.message, true); }
+        };
+        grid.appendChild(card);
+      }
+    }
+
+    function renderSql(root) {
+      root.innerHTML = `
+        <div class="card">
+          <div style="font-weight:600;margin-bottom:8px;">SQLite Query Runner</div>
+          <textarea id="sqlInput" rows="4" placeholder="SELECT * FROM relics;"></textarea>
+          <div style="height:8px;"></div>
+          <button class="btn" id="runSqlBtn">Run SQL</button>
+          <div id="sqlOut" style="margin-top:12px;overflow-x:auto;"></div>
+        </div>
+      `;
+      $("runSqlBtn").onclick = async () => {
+        try {
+          const res = await api("/sql", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: $("sqlInput").value }),
+          });
+          if (!res.columns.length) {
+            $("sqlOut").innerHTML = `<div class="muted">OK — affected rows: ${res.rowcount}</div>`;
+            await load();
+            return;
+          }
+          $("sqlOut").innerHTML = `
+            <table>
+              <thead><tr>${res.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+              <tbody>${res.rows.map((r) => `<tr>${r.map((v) => `<td class="mono">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody>
+            </table>
+          `;
+        } catch (err) { flash(err.message, true); }
+      };
+    }
+
+    document.querySelectorAll("#tabBar button").forEach((b) => {
+      b.onclick = () => { state.tab = b.dataset.tab; render(); };
+    });
+    $("refreshBtn").onclick = () => load().catch((e) => flash(e.message, true));
+    load().catch((e) => flash(e.message, true));
+  </script>
+</body>
+</html>

@@ -240,7 +240,11 @@ struct RootView: View {
             )
         }
         .sheet(item: $selectedRelic) { relic in
-            RelicDetailSheet(relic: relic, api: store.api)
+            RelicDetailSheet(
+                relic: relic,
+                api: store.api,
+                spotName: relic.spotId.flatMap { id in store.spots.first(where: { $0.id == id })?.title }
+            )
         }
         .sheet(isPresented: $showSettings) {
             SettingsSheet(store: store)

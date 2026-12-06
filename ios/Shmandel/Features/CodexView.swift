@@ -393,6 +393,7 @@ struct CodexView: View {
 
                 CrystallizedRelicDeckHero(
                     relic: featured,
+                    spotName: spotTitle(for: featured),
                     api: store.api,
                     frontIndex: $spotlightHalfIndex,
                     onOpenDetail: { onSelectRelic(featured) }
@@ -483,6 +484,7 @@ struct CodexView: View {
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, relic in
                         ScrapbookPolaroidTile(
                             relic: relic,
+                            spotName: spotTitle(for: relic),
                             api: store.api,
                             tiltDegrees: idx.isMultiple(of: 2) ? -1.1 : 1.1
                         ) {
@@ -522,10 +524,16 @@ struct CodexView: View {
             .frame(maxWidth: .infinity)
         }
     }
+
+    private func spotTitle(for relic: RelicDTO) -> String? {
+        guard let sid = relic.spotId else { return nil }
+        return store.spots.first(where: { $0.id == sid })?.title
+    }
 }
 
 private struct CrystallizedRelicDeckHero: View {
     let relic: RelicDTO
+    var spotName: String? = nil
     let api: ApiClient
     @Binding var frontIndex: Int
     let onOpenDetail: () -> Void
@@ -581,7 +589,7 @@ private struct CrystallizedRelicDeckHero: View {
                     caption1: relic.u1Caption,
                     caption2: relic.u2Caption,
                     dateText: formattedDate,
-                    spotName: relic.spotName,
+                    spotName: spotName,
                     api: api,
                     maxHeight: 390,
                     inScrollView: true,
@@ -623,6 +631,7 @@ private struct CrystallizedRelicDeckHero: View {
 
 private struct ScrapbookPolaroidTile: View {
     let relic: RelicDTO
+    var spotName: String? = nil
     let api: ApiClient
     let tiltDegrees: Double
     let onSelect: () -> Void
@@ -636,7 +645,7 @@ private struct ScrapbookPolaroidTile: View {
             SatinPolaroidFrame(
                 caption: relic.spicy ? nil : relic.u1Caption,
                 dateText: dateLabel,
-                spotName: relic.spicy ? nil : relic.spotName,
+                spotName: relic.spicy ? nil : spotName,
                 badgeText: relic.spicy ? "RED ROOM" : nil,
                 isSpicy: relic.spicy
             ) {
@@ -755,6 +764,7 @@ private enum DetailSalonLayout: String, CaseIterable {
 struct RelicDetailSheet: View {
     let relic: RelicDTO
     let api: ApiClient
+    var spotName: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var frontIndex = 0
@@ -795,140 +805,21 @@ struct RelicDetailSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                if relic.spicy {
-                    RedRoomBackdrop()
-                    RedRoomVinesOverlay(intensity: 0.88, animated: true)
-                        .ignoresSafeArea()
-                } else {
-                    LiquidBackdrop()
-                }
+                salonBackdrop
 
                 VStack(spacing: 12) {
                     if !relic.spicy {
-                        HStack(spacing: 4) {
-                            ForEach(DetailSalonLayout.allCases, id: \.self) { mode in
-                                let selected = salonLayout == mode
-                                Button {
-                                    withAnimation(ShmandelMotion.tactile) {
-                                        salonLayout = mode
-                                    }
-                                } label: {
-                                    Text(mode.rawValue)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
-                                        .padding(.horizontal, 16)
-                                        .frame(minHeight: 38)
-                                        .background(
-                                            Capsule()
-                                                .fill(selected ? ShmandelColors.accent : Color.clear)
-                                        )
-                                }
-                                .buttonStyle(ShmandelPressStyle())
-                            }
-                        }
-                        .padding(4)
-                        .background(
-                            Capsule()
-                                .fill(ShmandelColors.surface.opacity(0.90))
-                                .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.28), lineWidth: 0.8))
-                        )
+                        salonLayoutSwitcher
                     }
 
                     if !relic.spicy && salonLayout == .diptych {
-                        ScrollView {
-                            HStack(alignment: .top, spacing: 10) {
-                                SatinPolaroidFrame(
-                                    caption: relic.u1Caption,
-                                    dateText: formattedDate,
-                                    spotName: relic.spotName,
-                                    badgeText: "Half I",
-                                    isSpicy: false
-                                ) {
-                                    AuthenticatedImage(filename: relic.u1Photo ?? relic.u1Thumb, api: api)
-                                        .frame(height: 250)
-                                        .clipped()
-                                }
-
-                                SatinPolaroidFrame(
-                                    caption: relic.u2Caption,
-                                    dateText: formattedDate,
-                                    spotName: relic.spotName,
-                                    badgeText: "Half II",
-                                    isSpicy: false
-                                ) {
-                                    AuthenticatedImage(filename: relic.u2Photo ?? relic.u2Thumb, api: api)
-                                        .frame(height: 250)
-                                        .clipped()
-                                }
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                        }
+                        diptychContent
                     } else {
-                        GeometryReader { geo in
-                            VStack {
-                                Spacer(minLength: 0)
-                                RelicCardDeck(
-                                    relicId: relic.id,
-                                    frame1Filename: relic.u1Photo ?? relic.u1Thumb,
-                                    frame2Filename: relic.u2Photo ?? relic.u2Thumb,
-                                    frame1BlurFilename: relic.u1BlurThumb,
-                                    frame2BlurFilename: relic.u2BlurThumb,
-                                    isSpicy: relic.spicy,
-                                    caption1: relic.u1Caption,
-                                    caption2: relic.u2Caption,
-                                    dateText: formattedDate,
-                                    spotName: relic.spicy ? nil : relic.spotName,
-                                    api: api,
-                                    maxHeight: max(240, geo.size.height - 6),
-                                    inScrollView: false,
-                                    allowSwipe: true,
-                                    interactiveReveal: relic.spicy,
-                                    externalRevealed: holdButton,
-                                    frontIndex: $frontIndex,
-                                    onHoldRevealChanged: { held in
-                                        holdCard = held
-                                        if held {
-                                            RedRoomHaptics.shared.startHoldHeartbeat()
-                                        } else if !holdButton {
-                                            RedRoomHaptics.shared.stopHoldHeartbeat()
-                                        }
-                                    }
-                                )
-                                Spacer(minLength: 0)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
+                        stackedDeckContent
                     }
 
                     if relic.spicy {
-                        HStack(spacing: 8) {
-                            Image(systemName: holdButton ? "eye.fill" : "hand.tap.fill")
-                                .font(.system(size: 14, weight: .semibold))
-                            Text(holdButton ? "Unveiling..." : "Hold to Part the Silk")
-                                .font(.system(size: 14, weight: .bold))
-                        }
-                        .foregroundColor(ShmandelColors.spicyOnAccent)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: holdButton
-                                            ? [ShmandelColors.spicyAccentDeep, ShmandelColors.spicyAccent]
-                                            : [ShmandelColors.spicyAccent, ShmandelColors.spicyAccentDeep],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .overlay(
-                                    Capsule().stroke(ShmandelColors.champagneRose.opacity(0.60), lineWidth: 1)
-                                )
-                        )
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 12)
-                        .contentShape(Capsule())
-                        .gesture(holdButtonGesture)
+                        holdUnveilBar
                     } else {
                         Spacer().frame(height: 8)
                     }
@@ -965,6 +856,140 @@ struct RelicDetailSheet: View {
         .onDisappear {
             endReveal()
         }
+    }
+
+    @ViewBuilder
+    private var salonBackdrop: some View {
+        if relic.spicy {
+            RedRoomBackdrop()
+            RedRoomVinesOverlay(intensity: 0.88, animated: true)
+                .ignoresSafeArea()
+        } else {
+            LiquidBackdrop()
+        }
+    }
+
+    private var salonLayoutSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(DetailSalonLayout.allCases, id: \.self) { mode in
+                let selected = salonLayout == mode
+                Button {
+                    withAnimation(ShmandelMotion.tactile) {
+                        salonLayout = mode
+                    }
+                } label: {
+                    Text(mode.rawValue)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 38)
+                        .background(
+                            Capsule()
+                                .fill(selected ? ShmandelColors.accent : Color.clear)
+                        )
+                }
+                .buttonStyle(ShmandelPressStyle())
+            }
+        }
+        .padding(4)
+        .background(
+            Capsule()
+                .fill(ShmandelColors.surface.opacity(0.90))
+                .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.28), lineWidth: 0.8))
+        )
+    }
+
+    private var diptychContent: some View {
+        ScrollView {
+            HStack(alignment: .top, spacing: 10) {
+                SatinPolaroidFrame(
+                    caption: relic.u1Caption,
+                    dateText: formattedDate,
+                    spotName: spotName,
+                    badgeText: "Half I",
+                    isSpicy: false
+                ) {
+                    AuthenticatedImage(filename: relic.u1Photo ?? relic.u1Thumb, api: api)
+                        .frame(height: 250)
+                        .clipped()
+                }
+
+                SatinPolaroidFrame(
+                    caption: relic.u2Caption,
+                    dateText: formattedDate,
+                    spotName: spotName,
+                    badgeText: "Half II",
+                    isSpicy: false
+                ) {
+                    AuthenticatedImage(filename: relic.u2Photo ?? relic.u2Thumb, api: api)
+                        .frame(height: 250)
+                        .clipped()
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var stackedDeckContent: some View {
+        GeometryReader { geo in
+            VStack {
+                Spacer(minLength: 0)
+                RelicCardDeck(
+                    relicId: relic.id,
+                    frame1Filename: relic.u1Photo ?? relic.u1Thumb,
+                    frame2Filename: relic.u2Photo ?? relic.u2Thumb,
+                    frame1BlurFilename: relic.u1BlurThumb,
+                    frame2BlurFilename: relic.u2BlurThumb,
+                    isSpicy: relic.spicy,
+                    caption1: relic.u1Caption,
+                    caption2: relic.u2Caption,
+                    dateText: formattedDate,
+                    spotName: relic.spicy ? nil : spotName,
+                    api: api,
+                    maxHeight: max(240, geo.size.height - 6),
+                    inScrollView: false,
+                    allowSwipe: true,
+                    interactiveReveal: relic.spicy,
+                    externalRevealed: holdButton,
+                    frontIndex: $frontIndex,
+                    onHoldRevealChanged: { held in
+                        holdCard = held
+                        if held {
+                            RedRoomHaptics.shared.startHoldHeartbeat()
+                        } else if !holdButton {
+                            RedRoomHaptics.shared.stopHoldHeartbeat()
+                        }
+                    }
+                )
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var holdUnveilBar: some View {
+        let gradientColors = holdButton
+            ? [ShmandelColors.spicyAccentDeep, ShmandelColors.spicyAccent]
+            : [ShmandelColors.spicyAccent, ShmandelColors.spicyAccentDeep]
+
+        return HStack(spacing: 8) {
+            Image(systemName: holdButton ? "eye.fill" : "hand.tap.fill")
+                .font(.system(size: 14, weight: .semibold))
+            Text(holdButton ? "Unveiling..." : "Hold to Part the Silk")
+                .font(.system(size: 14, weight: .bold))
+        }
+        .foregroundColor(ShmandelColors.spicyOnAccent)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(
+            Capsule()
+                .fill(LinearGradient(colors: gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.60), lineWidth: 1))
+        )
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+        .contentShape(Capsule())
+        .gesture(holdButtonGesture)
     }
 
     private func endReveal() {

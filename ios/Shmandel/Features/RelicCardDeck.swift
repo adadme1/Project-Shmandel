@@ -50,6 +50,7 @@ struct RelicCardDeck: View {
     var onHoldRevealChanged: (Bool) -> Void = { _ in }
     var onTapCard: (() -> Void)? = nil
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ratio1: CGFloat = 0.85
     @State private var ratio2: CGFloat = 0.85
     @State private var dragX: CGFloat = 0
@@ -70,16 +71,16 @@ struct RelicCardDeck: View {
     }
 
     private var deckHeight: CGFloat {
-        let indicatorReserve: CGFloat = allowSwipe ? 34 : 0
+        let indicatorReserve: CGFloat = allowSwipe ? 48 : 0
         return max(140, maxHeight - 28 - indicatorReserve)
     }
 
     var body: some View {
         VStack(spacing: 10) {
             deckStage
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 18)
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
                 .frame(maxWidth: .infinity)
                 .modifier(deckGestureModifier)
 
@@ -87,35 +88,46 @@ struct RelicCardDeck: View {
                 Button {
                     commitFlip(direction: -1)
                 } label: {
-                    HStack(spacing: 6) {
-                        ForEach(0..<2, id: \.self) { dotIdx in
-                            let active = dotIdx == frontIndex
-                            Capsule()
-                                .fill(
-                                    active
-                                        ? (isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
-                                        : Color.white.opacity(0.28)
-                                )
-                                .frame(width: active ? 16 : 6, height: 6)
+                    HStack(spacing: 8) {
+                        HStack(spacing: 5) {
+                            ForEach(0..<2, id: \.self) { dotIdx in
+                                let active = dotIdx == frontIndex
+                                Capsule()
+                                    .fill(
+                                        active
+                                            ? (isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
+                                            : Color.white.opacity(0.28)
+                                    )
+                                    .frame(width: active ? 18 : 6, height: 6)
+                            }
                         }
-                        Text("\(frontIndex + 1) / 2 · Swipe")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        .accessibilityHidden(true)
+
+                        Text("Frame \(frontIndex + 1) of 2")
+                            .font(ShmandelTypography.monoStamp)
+                            .foregroundColor(ShmandelColors.onBackground)
+
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
+                            .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: ShmandelSpacing.minTouchTarget)
                     .background(
                         Capsule()
-                            .fill((isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surface).opacity(0.74))
+                            .fill((isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surfaceVariant).opacity(0.86))
                             .overlay(
                                 Capsule().stroke(
-                                    isSpicy ? ShmandelColors.spicyOutline : Color.white.opacity(0.14),
-                                    lineWidth: 0.8
+                                    isSpicy ? ShmandelColors.spicyOutline : Color.white.opacity(0.16),
+                                    lineWidth: 0.85
                                 )
                             )
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ShmandelPressStyle(scaleAmount: 0.96))
+                .accessibilityLabel("Frame \(frontIndex + 1) of 2. Switch frame.")
             }
         }
         .onAppear {
@@ -138,7 +150,7 @@ struct RelicCardDeck: View {
                     .zIndex(frontIndex == 1 ? 1 : 0)
             }
         }
-        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: activeRatio)
+        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82), value: activeRatio)
     }
 
     @ViewBuilder
@@ -147,15 +159,15 @@ struct RelicCardDeck: View {
         let fullFile = (index == 0) ? frame1Filename : frame2Filename
         let blurFile = (index == 0) ? frame1BlurFilename : frame2BlurFilename
         let dragProgress = min(1.0, abs(dragX) / 78.0)
-        let restingTilt: Double = (frontIndex == 0) ? 5.5 : -5.5
-        let restingX: CGFloat = (frontIndex == 0) ? 12 : -12
+        let restingTilt: Double = reduceMotion ? 0 : ((frontIndex == 0) ? 4.8 : -4.8)
+        let restingX: CGFloat = (frontIndex == 0) ? 10 : -10
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
         let rimColor: Color = {
             if isSpicy {
-                return isFront ? ShmandelColors.spicyAccent.opacity(0.72) : ShmandelColors.spicyOutline.opacity(0.85)
+                return isFront ? ShmandelColors.spicyAccentGlow.opacity(0.65) : ShmandelColors.spicyOutline.opacity(0.85)
             }
-            return isFront ? Color.white.opacity(0.30) : Color.white.opacity(0.16)
+            return isFront ? Color.white.opacity(0.32) : Color.white.opacity(0.14)
         }()
 
         ZStack {
@@ -164,7 +176,7 @@ struct RelicCardDeck: View {
                     updateFullRatio(index: index, ratio: ratio, fullFile: fullFile, blurFile: blurFile)
                 }
                 if !isFront {
-                    Color.black.opacity(0.24 * Double(1.0 - dragProgress))
+                    Color.black.opacity(0.28 * Double(1.0 - dragProgress))
                 }
             } else if interactiveReveal {
                 // Pre-load full photo underneath so hold-to-reveal is instantaneous.
@@ -180,23 +192,40 @@ struct RelicCardDeck: View {
                         }
                         .blur(radius: 18)
 
-                        Color(hex: 0x14040A)
-                            .opacity(isFront ? 0.68 : 0.80)
+                        Color(hex: 0x120308)
+                            .opacity(isFront ? 0.66 : 0.80)
+                            .overlay(
+                                RadialGradient(
+                                    colors: [ShmandelColors.spicyAccent.opacity(0.18), .clear],
+                                    center: .center,
+                                    startRadius: 12,
+                                    endRadius: 180
+                                )
+                            )
                             .overlay(
                                 Group {
                                     if isFront {
-                                        VStack(spacing: 6) {
-                                            Image(systemName: "flame.fill")
-                                                .font(.system(size: 22, weight: .semibold))
-                                                .foregroundColor(ShmandelColors.spicyAccentGlow)
+                                        VStack(spacing: 8) {
+                                            ZStack {
+                                                Circle()
+                                                    .fill(ShmandelColors.spicySurfaceElevated.opacity(0.90))
+                                                    .frame(width: 52, height: 52)
+                                                    .overlay(
+                                                        Circle().stroke(ShmandelColors.spicyAccentGlow.opacity(0.45), lineWidth: 1)
+                                                    )
+                                                Image(systemName: "flame.fill")
+                                                    .font(.system(size: 22, weight: .semibold))
+                                                    .foregroundColor(ShmandelColors.spicyAccentGlow)
+                                            }
                                             Text("RED ROOM")
-                                                .font(.system(size: 13, weight: .bold))
-                                                .tracking(2.0)
+                                                .font(.system(.footnote, design: .serif).weight(.bold))
+                                                .tracking(2.2)
                                                 .foregroundColor(ShmandelColors.spicyOnAccent)
-                                            Text("Hold to Reveal")
-                                                .font(.system(size: 12))
+                                            Text("Hold card or button below")
+                                                .font(.system(.caption, design: .default))
                                                 .foregroundColor(ShmandelColors.onSurfaceMuted)
                                         }
+                                        .padding(16)
                                     }
                                 }
                             )
@@ -208,25 +237,34 @@ struct RelicCardDeck: View {
                     AuthenticatedImage(filename: blurFile, api: api) { ratio in
                         updateBlurRatio(index: index, ratio: ratio, fullFile: fullFile, blurFile: blurFile)
                     }
-                    .blur(radius: 8)
+                    .blur(radius: 10)
 
                     Color(hex: 0x120308)
-                        .opacity(isFront ? 0.58 : 0.74)
+                        .opacity(isFront ? 0.56 : 0.74)
                         .overlay(
                             Group {
                                 if isFront {
-                                    VStack(spacing: 5) {
-                                        Image(systemName: "flame.fill")
-                                            .font(.system(size: 18, weight: .semibold))
-                                            .foregroundColor(ShmandelColors.spicyAccentGlow)
+                                    VStack(spacing: 7) {
+                                        ZStack {
+                                            Circle()
+                                                .fill(ShmandelColors.spicySurfaceElevated.opacity(0.88))
+                                                .frame(width: 44, height: 44)
+                                                .overlay(
+                                                    Circle().stroke(ShmandelColors.spicyAccentGlow.opacity(0.45), lineWidth: 1)
+                                                )
+                                            Image(systemName: "flame.fill")
+                                                .font(.system(size: 18, weight: .semibold))
+                                                .foregroundColor(ShmandelColors.spicyAccentGlow)
+                                        }
                                         Text("RED ROOM")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .tracking(1.8)
+                                            .font(.system(.caption, design: .serif).weight(.bold))
+                                            .tracking(2.0)
                                             .foregroundColor(ShmandelColors.spicyOnAccent)
-                                        Text("Hold inside to reveal")
-                                            .font(.system(size: 11, weight: .medium))
+                                        Text("Tap to open & hold to reveal")
+                                            .font(.system(.caption2, design: .default).weight(.medium))
                                             .foregroundColor(ShmandelColors.onSurfaceMuted)
                                     }
+                                    .padding(12)
                                 }
                             }
                         )
@@ -234,24 +272,24 @@ struct RelicCardDeck: View {
             }
         }
         .clipShape(shape)
-        .overlay(shape.stroke(rimColor, lineWidth: 1))
+        .overlay(shape.stroke(rimColor, lineWidth: isFront ? 1.1 : 0.85))
         .shadow(
-            color: Color.black.opacity(isFront ? 0.45 : 0.25),
-            radius: isFront ? 12 : 6,
+            color: Color.black.opacity(isFront ? 0.50 : 0.28),
+            radius: isFront ? 14 : 6,
             x: 0,
-            y: isFront ? 6 : 3
+            y: isFront ? 7 : 3
         )
-        .scaleEffect(isFront ? 1.0 : (0.93 + 0.07 * dragProgress))
+        .scaleEffect(isFront ? 1.0 : (0.94 + 0.06 * dragProgress))
         .rotationEffect(
             .degrees(
                 isFront
-                    ? Double(max(-15, min(15, dragX / 18.0)))
+                    ? (reduceMotion ? 0 : Double(max(-14, min(14, dragX / 18.0))))
                     : restingTilt * Double(1.0 - dragProgress)
             )
         )
         .offset(
             x: isFront ? dragX : (restingX * (1.0 - dragProgress) + tuckX),
-            y: isFront ? (abs(dragX) * 0.06) : (6.0 * (1.0 - dragProgress))
+            y: isFront ? (abs(dragX) * 0.05) : (5.0 * (1.0 - dragProgress))
         )
     }
 
@@ -273,8 +311,14 @@ struct RelicCardDeck: View {
 
     private func commitFlip(direction: CGFloat) {
         guard allowSwipe, !isFlipping else { return }
+        if reduceMotion {
+            dragX = 0
+            tuckX = 0
+            frontIndex = 1 - frontIndex
+            return
+        }
         isFlipping = true
-        let toss: CGFloat = direction * 190
+        let toss: CGFloat = direction * 185
         withAnimation(.easeOut(duration: 0.13)) {
             dragX = toss
         }
@@ -286,7 +330,7 @@ struct RelicCardDeck: View {
                 dragX = 0
                 isFlipping = false
             }
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.76)) {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
                 frontIndex = 1 - frontIndex
                 tuckX = 0
             }

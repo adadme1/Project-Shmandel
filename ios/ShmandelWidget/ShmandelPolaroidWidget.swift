@@ -109,7 +109,7 @@ private struct PolaroidSmallBody: View {
                     Spacer(minLength: 2)
                     Text(relic.dateLabel)
                         .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow.opacity(0.85) : Color(hex: 0xB86A28))
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow.opacity(0.92) : Color(hex: 0x8E4B16))
                 }
                 .padding(.horizontal, 6.5)
                 .frame(height: 21)

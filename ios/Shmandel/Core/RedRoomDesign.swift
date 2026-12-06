@@ -1,100 +1,113 @@
 import SwiftUI
 
 struct RedRoomBackdrop: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let driftPhase = (t / 24.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
-            let flickerPhase = (t / 7.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
+        if reduceMotion {
+            backdropContent(driftPhase: 0.4, flickerPhase: 0.3)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let driftPhase = (t / 28.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
+                let flickerPhase = (t / 8.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
+                backdropContent(driftPhase: driftPhase, flickerPhase: flickerPhase)
+            }
+        }
+    }
 
-            let zoom = 1.13 + 0.05 * sin(driftPhase)
-            let panX = 14.0 * cos(driftPhase)
-            let panY = 11.0 * sin(driftPhase * 0.5)
-            let crimsonPulse = 0.16 + 0.07 * sin(flickerPhase)
+    private func backdropContent(driftPhase: Double, flickerPhase: Double) -> some View {
+        let zoom = reduceMotion ? 1.12 : (1.12 + 0.04 * sin(driftPhase))
+        let panX = reduceMotion ? 0.0 : (11.0 * cos(driftPhase))
+        let panY = reduceMotion ? 0.0 : (8.0 * sin(driftPhase * 0.5))
+        let crimsonPulse = 0.14 + 0.06 * sin(flickerPhase)
 
-            GeometryReader { geo in
-                ZStack {
-                    Color(hex: 0x090205)
+        return GeometryReader { geo in
+            ZStack {
+                Color(hex: 0x080204)
 
-                    Image("bg_redroom")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .scaleEffect(zoom)
-                        .offset(x: panX, y: panY)
-                        .blur(radius: 10)
-                        .clipped()
+                Image("bg_redroom")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(zoom)
+                    .offset(x: panX, y: panY)
+                    .blur(radius: 12)
+                    .opacity(0.68)
+                    .clipped()
 
-                    Canvas { context, size in
-                        context.fill(
-                            Path(CGRect(origin: .zero, size: size)),
-                            with: .linearGradient(
-                                Gradient(colors: [
-                                    ShmandelColors.spicySurface.opacity(0.56),
-                                    ShmandelColors.spicySurfaceElevated.opacity(0.38),
-                                    Color(hex: 0x090205).opacity(0.74)
-                                ]),
-                                startPoint: .zero,
-                                endPoint: CGPoint(x: 0, y: size.height)
-                            )
+                Canvas { context, size in
+                    context.fill(
+                        Path(CGRect(origin: .zero, size: size)),
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                ShmandelColors.spicySurface.opacity(0.64),
+                                ShmandelColors.spicySurfaceElevated.opacity(0.36),
+                                Color(hex: 0x080204).opacity(0.84)
+                            ]),
+                            startPoint: .zero,
+                            endPoint: CGPoint(x: 0, y: size.height)
                         )
+                    )
 
-                        let c1 = CGPoint(
-                            x: size.width * (0.78 + 0.08 * cos(flickerPhase)),
-                            y: size.height * (0.20 + 0.05 * sin(driftPhase))
+                    let c1 = CGPoint(
+                        x: size.width * (0.78 + 0.06 * cos(flickerPhase)),
+                        y: size.height * (0.18 + 0.04 * sin(driftPhase))
+                    )
+                    let r1 = size.width * 0.76
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: c1.x - r1, y: c1.y - r1, width: r1 * 2, height: r1 * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [ShmandelColors.spicyAccent.opacity(crimsonPulse), .clear]),
+                            center: c1,
+                            startRadius: 0,
+                            endRadius: r1
                         )
-                        let r1 = size.width * 0.78
-                        context.fill(
-                            Path(ellipseIn: CGRect(x: c1.x - r1, y: c1.y - r1, width: r1 * 2, height: r1 * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [ShmandelColors.spicyAccent.opacity(crimsonPulse), .clear]),
-                                center: c1,
-                                startRadius: 0,
-                                endRadius: r1
-                            )
-                        )
+                    )
 
-                        let c2 = CGPoint(
-                            x: size.width * (0.22 + 0.08 * sin(driftPhase)),
-                            y: size.height * (0.80 + 0.05 * cos(flickerPhase))
+                    let c2 = CGPoint(
+                        x: size.width * (0.20 + 0.06 * sin(driftPhase)),
+                        y: size.height * (0.82 + 0.04 * cos(flickerPhase))
+                    )
+                    let r2 = size.width * 0.70
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: c2.x - r2, y: c2.y - r2, width: r2 * 2, height: r2 * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [ShmandelColors.spicyAccentDeep.opacity(crimsonPulse * 1.15), .clear]),
+                            center: c2,
+                            startRadius: 0,
+                            endRadius: r2
                         )
-                        let r2 = size.width * 0.72
-                        context.fill(
-                            Path(ellipseIn: CGRect(x: c2.x - r2, y: c2.y - r2, width: r2 * 2, height: r2 * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [ShmandelColors.spicyAccentDeep.opacity(crimsonPulse * 1.15), .clear]),
-                                center: c2,
-                                startRadius: 0,
-                                endRadius: r2
-                            )
-                        )
-                    }
+                    )
                 }
             }
-            .ignoresSafeArea()
         }
+        .ignoresSafeArea()
     }
 }
 
 struct RedRoomVinesOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var intensity: Double = 1.0
     var animated: Bool = true
 
     var body: some View {
-        if animated {
+        if animated && !reduceMotion {
             TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let pulse = 0.80 + 0.20 * sin(t * 1.65)
+                let pulse = 0.82 + 0.18 * sin(t * 1.65)
                 Canvas { context, size in
                     drawVines(in: &context, size: size, pulse: pulse)
                 }
             }
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
         } else {
             Canvas { context, size in
-                drawVines(in: &context, size: size, pulse: 1.0)
+                drawVines(in: &context, size: size, pulse: 0.92)
             }
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 
@@ -316,7 +329,6 @@ struct RedRoomVinesOverlay: View {
             ShmandelColors.spicyVineMid.opacity(0.65)
         ])
 
-        // Moody scarlet underglow
         context.stroke(
             primaryBase,
             with: .color(ShmandelColors.spicyAccent.opacity(0.26 * pulse)),
@@ -328,7 +340,6 @@ struct RedRoomVinesOverlay: View {
             style: StrokeStyle(lineWidth: 3.4 * scale, lineCap: .round, lineJoin: .round)
         )
 
-        // Jet-obsidian primary briar core
         context.stroke(
             primaryBase,
             with: .color(obsidian.opacity(0.96)),
@@ -340,7 +351,6 @@ struct RedRoomVinesOverlay: View {
             style: StrokeStyle(lineWidth: 1.2 * scale, lineCap: .round, lineJoin: .round)
         )
 
-        // Razor-sharp electric crimson specular edge
         context.stroke(
             primaryBase.applying(shift),
             with: .linearGradient(neonRim, startPoint: start, endPoint: end),
@@ -352,7 +362,6 @@ struct RedRoomVinesOverlay: View {
             style: StrokeStyle(lineWidth: 0.65 * scale, lineCap: .round, lineJoin: .round)
         )
 
-        // Intertwined thin crimson lash strand
         context.stroke(
             weave,
             with: .color(obsidian.opacity(0.88)),
@@ -481,7 +490,6 @@ struct RedRoomVinesOverlay: View {
     ) {
         let obsidian = Color(hex: 0x120206)
 
-        // Dramatic scarlet ember glow behind the dark rose
         let haloR = radius * 2.3
         context.fill(
             Path(ellipseIn: CGRect(x: center.x - haloR, y: center.y - haloR, width: haloR * 2, height: haloR * 2)),
@@ -497,7 +505,6 @@ struct RedRoomVinesOverlay: View {
             )
         )
 
-        // Outer black-velvet sharp petals with vivid crimson rims
         for i in 0..<5 {
             let a = rotationSeed + CGFloat(i) * (.pi * 2.0 / 5.0)
             drawSharpPetal(
@@ -512,7 +519,6 @@ struct RedRoomVinesOverlay: View {
             )
         }
 
-        // Mid deep-blood velvet petals
         for i in 0..<4 {
             let a = rotationSeed + 0.52 + CGFloat(i) * (.pi * 2.0 / 4.0)
             drawSharpPetal(
@@ -527,7 +533,6 @@ struct RedRoomVinesOverlay: View {
             )
         }
 
-        // Inner glowing scarlet-neon spiral core
         for i in 0..<3 {
             let a = rotationSeed + 1.08 + CGFloat(i) * (.pi * 2.0 / 3.0)
             drawSharpPetal(
@@ -542,7 +547,6 @@ struct RedRoomVinesOverlay: View {
             )
         }
 
-        // Pinpoint dark heart
         let coreR = max(1.2, radius * 0.15)
         context.fill(
             Path(ellipseIn: CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)),
@@ -587,8 +591,8 @@ struct RedRoomVinesOverlay: View {
 }
 
 struct RedRoomGlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 24
-    var tintAlpha: Double = 0.72
+    var cornerRadius: CGFloat = ShmandelRadius.card
+    var tintAlpha: Double = 0.78
     var vineIntensity: Double = 0.85
     var animated: Bool = true
     @ViewBuilder let content: () -> Content
@@ -605,14 +609,14 @@ struct RedRoomGlassCard<Content: View>: View {
                             .scaledToFill()
                             .frame(width: geo.size.width, height: geo.size.height)
                             .clipped()
-                            .opacity(0.16)
+                            .opacity(0.14)
                     }
                     shape.fill(
                         LinearGradient(
                             colors: [
-                                ShmandelColors.spicyAccent.opacity(0.18),
-                                ShmandelColors.spicySurfaceElevated.opacity(0.24),
-                                Color.black.opacity(0.24)
+                                ShmandelColors.spicyAccent.opacity(0.14),
+                                ShmandelColors.spicySurfaceElevated.opacity(0.28),
+                                Color.black.opacity(0.32)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -627,9 +631,9 @@ struct RedRoomGlassCard<Content: View>: View {
                 shape.stroke(
                     LinearGradient(
                         colors: [
-                            ShmandelColors.spicyAccent.opacity(0.75),
-                            ShmandelColors.spicyAccentGlow.opacity(0.28),
-                            ShmandelColors.accent.opacity(0.32)
+                            ShmandelColors.spicyAccentGlow.opacity(0.70),
+                            ShmandelColors.spicyAccent.opacity(0.34),
+                            ShmandelColors.accent.opacity(0.28)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -637,6 +641,7 @@ struct RedRoomGlassCard<Content: View>: View {
                     lineWidth: 1.1
                 )
             )
+            .shadow(color: ShmandelColors.spicyAccentDeep.opacity(0.35), radius: 14, x: 0, y: 6)
     }
 }
 
@@ -646,20 +651,34 @@ struct RedRoomPrivacyVeil: View {
             RedRoomBackdrop()
             RedRoomVinesOverlay(intensity: 0.95, animated: false)
                 .ignoresSafeArea()
-            VStack(spacing: 12) {
-                Image(systemName: "flame.fill")
-                    .font(.system(size: 36, weight: .semibold))
-                    .foregroundColor(ShmandelColors.spicyAccentGlow)
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(ShmandelColors.spicySurfaceElevated.opacity(0.92))
+                        .frame(width: 76, height: 76)
+                        .overlay(
+                            Circle()
+                                .stroke(ShmandelColors.spicyAccentGlow.opacity(0.55), lineWidth: 1.2)
+                        )
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 32, weight: .semibold))
+                        .foregroundColor(ShmandelColors.spicyAccentGlow)
+                }
+                .accessibilityHidden(true)
+
                 Text("RED ROOM · SEALED")
-                    .font(.system(size: 15, weight: .bold))
-                    .tracking(2.2)
+                    .font(.system(.callout, design: .serif).weight(.bold))
+                    .tracking(2.4)
                     .foregroundColor(ShmandelColors.spicyOnAccent)
+
                 Text("Return to Shmandel to view")
-                    .font(.system(size: 12))
+                    .font(.system(.footnote, design: .default))
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
             }
-            .padding(24)
+            .padding(28)
         }
         .ignoresSafeArea()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Red Room sealed. Return to Shmandel to view.")
     }
 }

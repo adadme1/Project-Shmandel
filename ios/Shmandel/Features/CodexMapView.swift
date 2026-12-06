@@ -305,6 +305,7 @@ struct CodexMapView: View {
     let onAddSpotToDraft: (SpotDTO) -> Void
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var region = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194),
         span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
@@ -381,240 +382,46 @@ struct CodexMapView: View {
             if isPinningMode {
                 ZStack {
                     Circle()
-                        .fill(ShmandelColors.accent.opacity(0.24))
-                        .frame(width: 44, height: 44)
+                        .fill(ShmandelColors.accent.opacity(0.20))
+                        .frame(width: 48, height: 48)
                         .overlay(Circle().stroke(ShmandelColors.accent, lineWidth: 2))
                     Circle()
-                        .fill(Color.white)
-                        .frame(width: 12, height: 12)
+                        .fill(ShmandelColors.onBackground)
+                        .frame(width: 11, height: 11)
                         .overlay(Circle().stroke(ShmandelColors.onAccent, lineWidth: 2))
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
 
-            // Top overlay: Legend, Pin Toggle, + Spot, Search & Locate Me
-            VStack(spacing: 8) {
-                HStack {
-                    LiquidGlassCard(cornerRadius: 999, tintAlpha: 0.72) {
-                        HStack(spacing: 10) {
-                            HStack(spacing: 5) {
-                                Circle()
-                                    .fill(ShmandelColors.accent)
-                                    .frame(width: 7, height: 7)
-                                Text("\(litRelicCount) lit")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(ShmandelColors.onBackground)
-                            }
-                            HStack(spacing: 5) {
-                                Circle()
-                                    .fill(ShmandelColors.surfaceVariant)
-                                    .frame(width: 7, height: 7)
-                                    .overlay(Circle().stroke(ShmandelColors.onSurfaceMuted, lineWidth: 1.5))
-                                Text("\(store.spots.count) spots")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
-                            }
-                        }
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 8)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        searchFocused = false
-                        selectedSpot = nil
-                        searchResults = []
-                        returnToCreateAfterPin = false
-                        isPinningMode.toggle()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "mappin")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(isPinningMode ? "Pinning" : "Pin")
-                                .font(.system(size: 13, weight: .semibold))
-                        }
-                        .foregroundColor(isPinningMode ? ShmandelColors.accent : ShmandelColors.onBackground)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 8)
-                        .background(ShmandelColors.surface.opacity(0.86))
-                        .clipShape(Capsule())
-                        .overlay(
-                            Capsule().stroke(
-                                isPinningMode ? ShmandelColors.accent : Color.white.opacity(0.20),
-                                lineWidth: 1
-                            )
-                        )
-                    }
-
-                    Button {
-                        searchFocused = false
-                        selectedSpot = nil
-                        searchResults = []
-                        isPinningMode = false
-                        returnToCreateAfterPin = false
-                        if let pin = previewPin {
-                            let cleanTitle = (pin.title == "Manual Pin" || pin.title == "Pinned coordinates") ? "" : pin.title
-                            draft = CreateSpotDraft(
-                                title: cleanTitle,
-                                category: pin.categoryHint ?? "Cafe",
-                                locationMode: .manualPin,
-                                pinnedLat: pin.lat,
-                                pinnedLng: pin.lng
-                            )
-                        } else {
-                            draft = CreateSpotDraft(
-                                locationMode: .manualPin,
-                                pinnedLat: region.center.latitude,
-                                pinnedLng: region.center.longitude
-                            )
-                        }
-                        showCreateSpot = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "plus")
-                            Text("Spot")
-                        }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(ShmandelColors.onAccent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(ShmandelColors.accent)
-                        .clipShape(Capsule())
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    LiquidGlassCard(cornerRadius: 22, tintAlpha: 0.78) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                            TextField("Search place or Google Maps link", text: $searchQuery)
-                                .focused($searchFocused)
-                                .submitLabel(.search)
-                                .onSubmit { Task { await runSearch() } }
-                                .font(.system(size: 14))
-                                .foregroundColor(ShmandelColors.onBackground)
-                            if !searchQuery.isEmpty && !searching {
-                                Button {
-                                    searchQuery = ""
-                                    searchResults = []
-                                    searchMessage = nil
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 15))
-                                        .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                }
-                            }
-                            Button {
-                                Task { await runSearch() }
-                            } label: {
-                                Group {
-                                    if searching {
-                                        ProgressView()
-                                            .tint(ShmandelColors.onAccent)
-                                            .scaleEffect(0.75)
-                                    } else {
-                                        Text("Go")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .foregroundColor(ShmandelColors.onAccent)
-                                    }
-                                }
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(ShmandelColors.accent)
-                                .clipShape(Capsule())
-                            }
-                            .disabled(searchQuery.trimmingCharacters(in: .whitespaces).isEmpty || searching)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                    }
-
-                    Button {
-                        Task { await locateMe() }
-                    } label: {
-                        LiquidGlassCard(cornerRadius: 24, tintAlpha: 0.78, highlighted: userLocation != nil) {
-                            Group {
-                                if locating {
-                                    ProgressView()
-                                        .tint(ShmandelColors.accent)
-                                } else {
-                                    Image(systemName: "location.fill")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundColor(ShmandelColors.accent)
-                                }
-                            }
-                            .frame(width: 44, height: 44)
-                        }
-                    }
-                    .disabled(locating)
-                }
+            VStack(spacing: 10) {
+                searchAndLocateRow
+                hudActionRow
 
                 if let searchMessage {
-                    LiquidGlassCard(cornerRadius: 16, tintAlpha: 0.84) {
+                    LiquidGlassCard(cornerRadius: 16, tintAlpha: 0.88) {
                         HStack(spacing: 8) {
                             Text(searchMessage)
-                                .font(.system(size: 12))
+                                .font(.system(.caption, design: .default))
                                 .foregroundColor(ShmandelColors.onSurfaceMuted)
                             Spacer()
                             if !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
-                                Button("Google Maps ↗") {
+                                Button("Google Maps") {
                                     if let url = PlaceSearchHelper.googleMapsSearchURL(query: searchQuery) {
                                         openURL(url)
                                     }
                                 }
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(.caption, design: .default).weight(.bold))
                                 .foregroundColor(ShmandelColors.accent)
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                     }
                 }
 
                 if !searchResults.isEmpty {
-                    LiquidGlassCard(cornerRadius: 20, tintAlpha: 0.90) {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 0) {
-                                ForEach(searchResults) { res in
-                                    Button {
-                                        selectPreview(res)
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(res.title)
-                                                .font(.system(size: 14, weight: .semibold))
-                                                .foregroundColor(ShmandelColors.onBackground)
-                                                .lineLimit(1)
-                                            Text(res.subtitle)
-                                                .font(.system(size: 12))
-                                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                                .lineLimit(1)
-                                        }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 10)
-                                    }
-                                    Divider().background(Color.white.opacity(0.08))
-                                }
-
-                                Button {
-                                    if let url = PlaceSearchHelper.googleMapsSearchURL(query: searchQuery) {
-                                        openURL(url)
-                                    }
-                                } label: {
-                                    Text("Search in Google Maps ↗")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(ShmandelColors.accent)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 10)
-                                }
-                            }
-                        }
-                        .frame(maxHeight: 240)
-                    }
+                    searchResultsCard
                 }
 
                 Spacer()
@@ -622,7 +429,6 @@ struct CodexMapView: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
 
-            // Bottom cards: Crosshair Pinning OR Preview Pin OR Selected Spot
             VStack {
                 Spacer()
                 if isPinningMode {
@@ -634,7 +440,7 @@ struct CodexMapView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 96)
+            .padding(.bottom, 98)
         }
         .onAppear {
             if !didSetInitialRegion {
@@ -657,7 +463,7 @@ struct CodexMapView: View {
                 },
                 onCreated: { created in
                     previewPin = nil
-                    withAnimation {
+                    withAnimation(reduceMotion ? nil : ShmandelMotion.smooth) {
                         region = MKCoordinateRegion(
                             center: CLLocationCoordinate2D(latitude: created.lat, longitude: created.lng),
                             span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015)
@@ -668,6 +474,230 @@ struct CodexMapView: View {
         }
     }
 
+    private var searchAndLocateRow: some View {
+        HStack(spacing: 8) {
+            LiquidGlassCard(cornerRadius: 24, tintAlpha: 0.86) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        .accessibilityHidden(true)
+
+                    TextField("Search place or Maps link", text: $searchQuery)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .onSubmit { Task { await runSearch() } }
+                        .font(ShmandelTypography.body)
+                        .foregroundColor(ShmandelColors.onBackground)
+
+                    if !searchQuery.isEmpty && !searching {
+                        Button {
+                            searchQuery = ""
+                            searchResults = []
+                            searchMessage = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                .frame(width: 32, height: 32)
+                        }
+                        .accessibilityLabel("Clear search")
+                    }
+
+                    Button {
+                        Task { await runSearch() }
+                    } label: {
+                        Group {
+                            if searching {
+                                ProgressView()
+                                    .tint(ShmandelColors.onAccent)
+                                    .scaleEffect(0.75)
+                            } else {
+                                Text("Go")
+                                    .font(.system(.caption, design: .default).weight(.bold))
+                                    .foregroundColor(ShmandelColors.onAccent)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(ShmandelColors.accent)
+                        .clipShape(Capsule())
+                    }
+                    .disabled(searchQuery.trimmingCharacters(in: .whitespaces).isEmpty || searching)
+                    .accessibilityLabel("Run place search")
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: ShmandelSpacing.minTouchTarget)
+            }
+
+            ShmandelIconButton(
+                systemName: locating ? "location.circle.fill" : "location.fill",
+                accessibilityLabel: "Center map on my location",
+                tint: ShmandelColors.accent,
+                backgroundColor: ShmandelColors.surface.opacity(0.90),
+                highlighted: userLocation != nil,
+                disabled: locating
+            ) {
+                Task { await locateMe() }
+            }
+        }
+    }
+
+    private var hudActionRow: some View {
+        HStack(spacing: 8) {
+            LiquidGlassCard(cornerRadius: ShmandelRadius.pill, tintAlpha: 0.84) {
+                HStack(spacing: 10) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(ShmandelColors.accent)
+                            .frame(width: 7, height: 7)
+                            .accessibilityHidden(true)
+                        Text("\(litRelicCount) lit")
+                            .font(.system(.caption, design: .monospaced).weight(.semibold))
+                            .foregroundColor(ShmandelColors.onBackground)
+                    }
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(ShmandelColors.surfaceVariant)
+                            .frame(width: 7, height: 7)
+                            .overlay(Circle().stroke(ShmandelColors.onSurfaceMuted, lineWidth: 1.4))
+                            .accessibilityHidden(true)
+                        Text("\(store.spots.count) spots")
+                            .font(.system(.caption, design: .monospaced).weight(.semibold))
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    }
+                }
+                .padding(.horizontal, 13)
+                .frame(minHeight: 38)
+            }
+
+            Spacer()
+
+            Button {
+                searchFocused = false
+                selectedSpot = nil
+                searchResults = []
+                returnToCreateAfterPin = false
+                isPinningMode.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "mappin")
+                        .font(.system(size: 12, weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(isPinningMode ? "Pinning" : "Pin")
+                        .font(.system(.footnote, design: .default).weight(.semibold))
+                }
+                .foregroundColor(isPinningMode ? ShmandelColors.accent : ShmandelColors.onBackground)
+                .padding(.horizontal, 14)
+                .frame(minHeight: ShmandelSpacing.minTouchTarget)
+                .background(ShmandelColors.surface.opacity(0.90))
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(
+                        isPinningMode ? ShmandelColors.accent : ShmandelColors.borderStrong,
+                        lineWidth: 1
+                    )
+                )
+            }
+            .buttonStyle(ShmandelPressStyle())
+            .accessibilityLabel(isPinningMode ? "Exit manual pinning mode" : "Drop manual pin")
+
+            Button {
+                searchFocused = false
+                selectedSpot = nil
+                searchResults = []
+                isPinningMode = false
+                returnToCreateAfterPin = false
+                if let pin = previewPin {
+                    let cleanTitle = (pin.title == "Manual Pin" || pin.title == "Pinned coordinates") ? "" : pin.title
+                    draft = CreateSpotDraft(
+                        title: cleanTitle,
+                        category: pin.categoryHint ?? "Cafe",
+                        locationMode: .manualPin,
+                        pinnedLat: pin.lat,
+                        pinnedLng: pin.lng
+                    )
+                } else {
+                    draft = CreateSpotDraft(
+                        locationMode: .manualPin,
+                        pinnedLat: region.center.latitude,
+                        pinnedLng: region.center.longitude
+                    )
+                }
+                showCreateSpot = true
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .bold))
+                        .accessibilityHidden(true)
+                    Text("Spot")
+                        .font(.system(.footnote, design: .default).weight(.bold))
+                }
+                .foregroundColor(ShmandelColors.onAccent)
+                .padding(.horizontal, 15)
+                .frame(minHeight: ShmandelSpacing.minTouchTarget)
+                .background(ShmandelColors.accent)
+                .clipShape(Capsule())
+            }
+            .buttonStyle(ShmandelPressStyle())
+            .accessibilityLabel("Add new spot")
+        }
+    }
+
+    private var searchResultsCard: some View {
+        LiquidGlassCard(cornerRadius: 20, tintAlpha: 0.92) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(searchResults) { res in
+                        Button {
+                            selectPreview(res)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "mappin.circle.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(ShmandelColors.accent)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(res.title)
+                                        .font(ShmandelTypography.cardTitle)
+                                        .foregroundColor(ShmandelColors.onBackground)
+                                        .lineLimit(1)
+                                    Text(res.subtitle)
+                                        .font(.system(.caption, design: .default))
+                                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                            .frame(maxWidth: .infinity, minHeight: ShmandelSpacing.minTouchTarget, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                        }
+                        EditorialDivider(opacity: 0.08)
+                    }
+
+                    Button {
+                        if let url = PlaceSearchHelper.googleMapsSearchURL(query: searchQuery) {
+                            openURL(url)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 13, weight: .semibold))
+                                .accessibilityHidden(true)
+                            Text("Search in Google Maps")
+                                .font(.system(.footnote, design: .default).weight(.semibold))
+                        }
+                        .foregroundColor(ShmandelColors.accent)
+                        .frame(maxWidth: .infinity, minHeight: ShmandelSpacing.minTouchTarget, alignment: .leading)
+                        .padding(.horizontal, 14)
+                    }
+                }
+            }
+            .frame(maxHeight: 240)
+        }
+    }
+
     @ViewBuilder
     private func pinView(for pin: MapPinItem) -> some View {
         switch pin.kind {
@@ -675,7 +705,7 @@ struct CodexMapView: View {
             ZStack {
                 Circle()
                     .fill(Color.cyan.opacity(0.28))
-                    .frame(width: 26, height: 26)
+                    .frame(width: 28, height: 28)
                 Circle()
                     .fill(Color.cyan)
                     .frame(width: 12, height: 12)
@@ -683,20 +713,21 @@ struct CodexMapView: View {
             }
 
         case .preview:
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 Image(systemName: "mappin.and.ellipse")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.white)
-                    .padding(9)
+                    .padding(10)
                     .background(Color(hex: 0xFF7A59))
                     .clipShape(Circle())
                     .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                    .shadow(color: Color.black.opacity(0.45), radius: 6, x: 0, y: 3)
                 Text(pin.title)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(ShmandelColors.onBackground)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(ShmandelColors.background.opacity(0.85))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(ShmandelColors.background.opacity(0.88))
                     .clipShape(Capsule())
             }
 
@@ -704,58 +735,80 @@ struct CodexMapView: View {
             Button {
                 onSelectRelic(relic)
             } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(ShmandelColors.onAccent)
-                        .padding(8)
-                        .background(ShmandelColors.accent)
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                VStack(spacing: 3) {
+                    ZStack {
+                        Circle()
+                            .fill(ShmandelColors.accent.opacity(0.24))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(ShmandelColors.onAccent)
+                            .padding(9)
+                            .background(ShmandelColors.accent)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.4), lineWidth: 1))
+                    }
                     Text(pin.title)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(ShmandelColors.onBackground)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(ShmandelColors.background.opacity(0.8))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(ShmandelColors.background.opacity(0.86))
                         .clipShape(Capsule())
                 }
             }
+            .accessibilityLabel("Relic: \(pin.title)")
 
         case .spot(let holder):
+            let isSelected = selectedSpot?.id == holder.spot.id
             Button {
-                selectedSpot = holder.spot
+                withAnimation(reduceMotion ? nil : ShmandelMotion.snappy) {
+                    selectedSpot = holder.spot
+                }
             } label: {
-                VStack(spacing: 2) {
+                VStack(spacing: 3) {
                     Image(systemName: "mappin.circle.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(ShmandelColors.onSurfaceMuted)
-                        .padding(8)
-                        .background(ShmandelColors.surface.opacity(0.92))
+                        .font(.system(size: isSelected ? 18 : 15, weight: .bold))
+                        .foregroundColor(isSelected ? ShmandelColors.onAccent : ShmandelColors.onBackground)
+                        .padding(isSelected ? 10 : 8)
+                        .background(isSelected ? ShmandelColors.accent : ShmandelColors.surface.opacity(0.94))
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                        .overlay(
+                            Circle().stroke(
+                                isSelected ? Color.white : ShmandelColors.borderStrong,
+                                lineWidth: isSelected ? 1.5 : 1
+                            )
+                        )
+                        .shadow(color: Color.black.opacity(0.4), radius: 5, x: 0, y: 2)
                     Text(pin.title)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(ShmandelColors.onBackground)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(ShmandelColors.background.opacity(0.8))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(ShmandelColors.background.opacity(0.86))
                         .clipShape(Capsule())
                 }
             }
+            .accessibilityLabel("Spot: \(pin.title)")
         }
     }
 
     private var pinningBottomCard: some View {
-        LiquidGlassCard(tintAlpha: 0.86, highlighted: true) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Move map to position pin")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(ShmandelColors.onBackground)
-                Text(String(format: "%.5f, %.5f", region.center.latitude, region.center.longitude))
-                    .font(.system(size: 13))
-                    .foregroundColor(ShmandelColors.accent)
-                HStack(spacing: 8) {
+        LiquidGlassCard(tintAlpha: 0.90, highlighted: true) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    SectionEyebrow(title: "Pin Placement", icon: "mappin")
+                    Spacer()
+                    Text(String(format: "%.5f, %.5f", region.center.latitude, region.center.longitude))
+                        .font(ShmandelTypography.monoStamp)
+                        .foregroundColor(ShmandelColors.accent)
+                }
+
+                Text("Move map under the crosshair to choose a spot")
+                    .font(ShmandelTypography.body)
+                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+
+                HStack(spacing: 10) {
                     GlassPillButton(title: "Cancel") {
                         isPinningMode = false
                         if returnToCreateAfterPin {
@@ -763,7 +816,7 @@ struct CodexMapView: View {
                             showCreateSpot = true
                         }
                     }
-                    AccentPillButton(title: "Pin here", icon: "mappin") {
+                    AccentPillButton(title: "Pin Here", icon: "mappin") {
                         isPinningMode = false
                         if returnToCreateAfterPin {
                             returnToCreateAfterPin = false
@@ -787,25 +840,35 @@ struct CodexMapView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(18)
         }
     }
 
     private func previewPinCard(_ pin: PlaceSearchResult) -> some View {
-        LiquidGlassCard(tintAlpha: 0.84, highlighted: true) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(pin.title)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(ShmandelColors.onBackground)
-                    .lineLimit(1)
-                Text("\(pin.subtitle) · \(String(format: "%.5f, %.5f", pin.lat, pin.lng))")
-                    .font(.system(size: 12))
-                    .foregroundColor(ShmandelColors.onSurfaceMuted)
-                    .lineLimit(2)
-                HStack(spacing: 8) {
-                    GlassPillButton(title: "Clear") {
+        LiquidGlassCard(tintAlpha: 0.90, highlighted: true) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    SectionEyebrow(title: "Pinned Preview", icon: "mappin.and.ellipse")
+                    Spacer()
+                    ShmandelIconButton(
+                        systemName: "xmark",
+                        accessibilityLabel: "Clear preview pin"
+                    ) {
                         previewPin = nil
                     }
+                }
+
+                Text(pin.title)
+                    .font(ShmandelTypography.sectionTitle)
+                    .foregroundColor(ShmandelColors.onBackground)
+                    .lineLimit(1)
+
+                Text("\(pin.subtitle) · \(String(format: "%.5f, %.5f", pin.lat, pin.lng))")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    .lineLimit(2)
+
+                HStack(spacing: 8) {
                     GlassPillButton(title: "Maps", icon: "arrow.up.right") {
                         if let url = PlaceSearchHelper.googleMapsSearchURL(query: pin.title, lat: pin.lat, lng: pin.lng) {
                             openURL(url)
@@ -824,32 +887,42 @@ struct CodexMapView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(18)
         }
     }
 
     private func selectedSpotCard(_ spot: SpotDTO) -> some View {
-        LiquidGlassCard(highlighted: true) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(spot.title)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(ShmandelColors.onBackground)
+        LiquidGlassCard(tintAlpha: 0.92, highlighted: true) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(spot.category.uppercased())
+                            .font(ShmandelTypography.eyebrow)
+                            .tracking(1.1)
+                            .foregroundColor(ShmandelColors.accent)
+                        Text(spot.title)
+                            .font(ShmandelTypography.sectionTitle)
+                            .foregroundColor(ShmandelColors.onBackground)
+                    }
                     Spacer()
-                    Button { selectedSpot = nil } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    ShmandelIconButton(
+                        systemName: "xmark",
+                        accessibilityLabel: "Close spot card"
+                    ) {
+                        selectedSpot = nil
                     }
                 }
-                Text("\(spot.category) • \(spot.environment) • \(spot.vibe)")
-                    .font(.system(size: 13))
+
+                Text("\(spot.environment) · \(spot.vibe) · \(String(repeating: "$", count: max(1, min(4, spot.budget))))")
+                    .font(ShmandelTypography.body)
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
+
                 AccentPillButton(title: "Add to Draft", icon: "wand.and.stars") {
                     selectedSpot = nil
                     onAddSpotToDraft(spot)
                 }
             }
-            .padding(16)
+            .padding(18)
         }
     }
 
@@ -860,7 +933,7 @@ struct CodexMapView: View {
         previewPin = res
         searchResults = []
         searchMessage = nil
-        withAnimation {
+        withAnimation(reduceMotion ? nil : ShmandelMotion.smooth) {
             region = MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: res.lat, longitude: res.lng),
                 span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
@@ -892,7 +965,7 @@ struct CodexMapView: View {
         defer { locating = false }
         if let coord = try? await store.location.requestOneShotLocation(timeoutSeconds: 4.0) {
             userLocation = coord
-            withAnimation {
+            withAnimation(reduceMotion ? nil : ShmandelMotion.smooth) {
                 region = MKCoordinateRegion(
                     center: coord,
                     span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015)
@@ -918,125 +991,289 @@ private struct CreateSpotSheet: View {
     @State private var saving = false
     @State private var errorText: String?
 
+    private let categorySuggestions = ["Cafe", "Restaurant", "Bar", "Park", "Culture", "Stay"]
+
     var body: some View {
         NavigationStack {
             ZStack {
                 LiquidBackdrop()
-                Form {
-                    Section("New Spot") {
-                        TextField("Title", text: $draft.title)
-                        TextField("Category", text: $draft.category)
-                        Picker("Environment", selection: $draft.environment) {
-                            Text("Indoor").tag("INDOOR")
-                            Text("Outdoor").tag("OUTDOOR")
-                            Text("Hybrid").tag("HYBRID")
-                        }
-                        Stepper("Budget: \(String(repeating: "$", count: draft.budget))", value: $draft.budget, in: 1...4)
-                        TextField("Vibe", text: $draft.vibe)
-                    }
-                    .listRowBackground(ShmandelColors.surface)
 
-                    Section("Location") {
-                        Picker("Location Source", selection: $draft.locationMode) {
-                            ForEach(SpotLocationMode.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .onChange(of: draft.locationMode) { mode in
-                            errorText = nil
-                            if mode == .currentGps && gpsCoord == nil {
-                                Task { await fetchGps() }
-                            }
-                        }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        spotDetailsCard
+                        locationSourceCard
 
-                        switch draft.locationMode {
-                        case .manualPin:
-                            HStack {
-                                Text(String(format: "%.5f, %.5f", draft.pinnedLat, draft.pinnedLng))
-                                    .font(.system(size: 13))
-                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                Spacer()
-                                Button("Move Pin on Map") {
-                                    onRequestMovePin()
-                                }
-                                .foregroundColor(ShmandelColors.accent)
-                            }
-
-                        case .currentGps:
-                            HStack {
-                                if fetchingGps {
-                                    Text("Getting current GPS...")
-                                        .font(.system(size: 13))
-                                        .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                } else if let gpsCoord {
-                                    Text(String(format: "%.5f, %.5f", gpsCoord.latitude, gpsCoord.longitude))
-                                        .font(.system(size: 13))
+                        if let errorText {
+                            LiquidGlassCard(cornerRadius: ShmandelRadius.field, highlighted: true) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundColor(ShmandelColors.danger)
+                                        .accessibilityHidden(true)
+                                    Text(errorText)
+                                        .font(ShmandelTypography.body)
                                         .foregroundColor(ShmandelColors.onBackground)
-                                } else {
-                                    Text("GPS not fetched yet")
-                                        .font(.system(size: 13))
-                                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                    Spacer()
                                 }
-                                Spacer()
-                                Button(fetchingGps ? "..." : "Refresh GPS") {
-                                    Task { await fetchGps() }
-                                }
-                                .disabled(fetchingGps)
-                                .foregroundColor(ShmandelColors.accent)
-                            }
-
-                        case .mapsLink:
-                            TextField("Paste Google Maps link or lat, lng", text: $draft.mapsLinkText)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                            HStack {
-                                Text(String(format: "Pin: %.5f, %.5f", draft.pinnedLat, draft.pinnedLng))
-                                    .font(.system(size: 12))
-                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                Spacer()
-                                Button("Open Maps") {
-                                    if let url = PlaceSearchHelper.googleMapsSearchURL(
-                                        query: draft.title.isEmpty ? nil : draft.title
-                                    ) {
-                                        openURL(url)
-                                    }
-                                }
-                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                Button(importingLink ? "Importing..." : "Import") {
-                                    Task { await importMapsLink() }
-                                }
-                                .disabled(draft.mapsLinkText.trimmingCharacters(in: .whitespaces).isEmpty || importingLink)
-                                .foregroundColor(ShmandelColors.accent)
+                                .padding(12)
                             }
                         }
-                    }
-                    .listRowBackground(ShmandelColors.surface)
 
-                    if let errorText {
-                        Text(errorText)
-                            .foregroundColor(.red)
-                            .listRowBackground(ShmandelColors.surface)
+                        AccentPillButton(
+                            title: saving ? "Saving Spot..." : "Save Spot",
+                            icon: "checkmark.circle.fill",
+                            disabled: draft.title.trimmingCharacters(in: .whitespaces).isEmpty || saving || fetchingGps || importingLink
+                        ) {
+                            Task { await save() }
+                        }
                     }
+                    .padding(18)
                 }
-                .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle("Add Spot")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(saving ? "Saving..." : "Save") {
-                        Task { await save() }
-                    }
-                    .disabled(draft.title.trimmingCharacters(in: .whitespaces).isEmpty || saving || fetchingGps || importingLink)
-                    .foregroundColor(ShmandelColors.accent)
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
                 }
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var spotDetailsCard: some View {
+        LiquidGlassCard {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionEyebrow(title: "Spot Details", icon: "mappin.and.ellipse")
+
+                labeledField(title: "Title", placeholder: "e.g. Candlelight Bistro", text: $draft.title)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Category")
+                        .font(.system(.caption, design: .default).weight(.semibold))
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    TextField("Category", text: $draft.category)
+                        .foregroundColor(ShmandelColors.onBackground)
+                        .padding(12)
+                        .frame(minHeight: ShmandelSpacing.minTouchTarget)
+                        .background(ShmandelColors.surfaceVariant)
+                        .clipShape(RoundedRectangle(cornerRadius: ShmandelRadius.field, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: ShmandelRadius.field, style: .continuous)
+                                .stroke(ShmandelColors.borderSubtle, lineWidth: 0.85)
+                        )
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(categorySuggestions, id: \.self) { cat in
+                                let selected = draft.category.caseInsensitiveCompare(cat) == .orderedSame
+                                Button {
+                                    draft.category = cat
+                                } label: {
+                                    Text(cat)
+                                        .font(.system(.caption, design: .default).weight(.semibold))
+                                        .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+                                        .padding(.horizontal, 11)
+                                        .frame(minHeight: 34)
+                                        .background(
+                                            Capsule()
+                                                .fill(selected ? ShmandelColors.accent : ShmandelColors.surfaceVariant.opacity(0.85))
+                                                .overlay(Capsule().stroke(ShmandelColors.borderSubtle, lineWidth: 0.7))
+                                        )
+                                }
+                                .buttonStyle(ShmandelPressStyle())
+                            }
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Environment")
+                        .font(.system(.caption, design: .default).weight(.semibold))
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    HStack(spacing: 8) {
+                        spotEnvButton("INDOOR", label: "Indoor", icon: "house.fill")
+                        spotEnvButton("OUTDOOR", label: "Outdoor", icon: "leaf.fill")
+                        spotEnvButton("HYBRID", label: "Hybrid", icon: "circle.lefthalf.filled")
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Budget")
+                        .font(.system(.caption, design: .default).weight(.semibold))
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    HStack(spacing: 8) {
+                        ForEach(1...4, id: \.self) { tier in
+                            let selected = draft.budget == tier
+                            Button {
+                                draft.budget = tier
+                            } label: {
+                                Text(String(repeating: "$", count: tier))
+                                    .font(.system(.footnote, design: .monospaced).weight(.bold))
+                                    .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onBackground)
+                                    .frame(maxWidth: .infinity, minHeight: ShmandelSpacing.minTouchTarget)
+                                    .background(
+                                        Capsule()
+                                            .fill(selected ? ShmandelColors.accent : ShmandelColors.surfaceVariant)
+                                            .overlay(Capsule().stroke(ShmandelColors.borderSubtle, lineWidth: 0.8))
+                                    )
+                            }
+                            .buttonStyle(ShmandelPressStyle())
+                        }
+                    }
+                }
+
+                labeledField(title: "Vibe", placeholder: "e.g. Cozy, Moody, Sunset", text: $draft.vibe)
+            }
+            .padding(18)
+        }
+    }
+
+    private var locationSourceCard: some View {
+        LiquidGlassCard {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionEyebrow(title: "Location Source", icon: "location.fill")
+
+                HStack(spacing: 6) {
+                    ForEach(SpotLocationMode.allCases) { mode in
+                        let selected = draft.locationMode == mode
+                        Button {
+                            draft.locationMode = mode
+                            errorText = nil
+                            if mode == .currentGps && gpsCoord == nil {
+                                Task { await fetchGps() }
+                            }
+                        } label: {
+                            Text(mode.rawValue)
+                                .font(.system(.caption, design: .default).weight(.semibold))
+                                .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+                                .frame(maxWidth: .infinity, minHeight: ShmandelSpacing.minTouchTarget)
+                                .background(
+                                    Capsule()
+                                        .fill(selected ? ShmandelColors.accent : ShmandelColors.surfaceVariant)
+                                        .overlay(Capsule().stroke(ShmandelColors.borderSubtle, lineWidth: 0.8))
+                                )
+                        }
+                        .buttonStyle(ShmandelPressStyle())
+                    }
+                }
+
+                switch draft.locationMode {
+                case .manualPin:
+                    HStack {
+                        Text(String(format: "%.5f, %.5f", draft.pinnedLat, draft.pinnedLng))
+                            .font(ShmandelTypography.monoStamp)
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        Spacer()
+                        GlassPillButton(title: "Move Pin", icon: "mappin") {
+                            onRequestMovePin()
+                        }
+                    }
+
+                case .currentGps:
+                    HStack {
+                        if fetchingGps {
+                            Text("Getting current GPS...")
+                                .font(ShmandelTypography.body)
+                                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        } else if let gpsCoord {
+                            Text(String(format: "%.5f, %.5f", gpsCoord.latitude, gpsCoord.longitude))
+                                .font(ShmandelTypography.monoStamp)
+                                .foregroundColor(ShmandelColors.onBackground)
+                        } else {
+                            Text("GPS not fetched yet")
+                                .font(ShmandelTypography.body)
+                                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        }
+                        Spacer()
+                        GlassPillButton(title: fetchingGps ? "..." : "Refresh", icon: "location.fill", disabled: fetchingGps) {
+                            Task { await fetchGps() }
+                        }
+                    }
+
+                case .mapsLink:
+                    TextField("Paste Google Maps link or lat, lng", text: $draft.mapsLinkText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundColor(ShmandelColors.onBackground)
+                        .padding(12)
+                        .frame(minHeight: ShmandelSpacing.minTouchTarget)
+                        .background(ShmandelColors.surfaceVariant)
+                        .clipShape(RoundedRectangle(cornerRadius: ShmandelRadius.field, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: ShmandelRadius.field, style: .continuous)
+                                .stroke(ShmandelColors.borderSubtle, lineWidth: 0.85)
+                        )
+
+                    HStack(spacing: 8) {
+                        Text(String(format: "Pin: %.5f, %.5f", draft.pinnedLat, draft.pinnedLng))
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        Spacer()
+                        GlassPillButton(title: "Maps", icon: "arrow.up.right") {
+                            if let url = PlaceSearchHelper.googleMapsSearchURL(
+                                query: draft.title.isEmpty ? nil : draft.title
+                            ) {
+                                openURL(url)
+                            }
+                        }
+                        GlassPillButton(
+                            title: importingLink ? "..." : "Import",
+                            icon: "square.and.arrow.down",
+                            disabled: draft.mapsLinkText.trimmingCharacters(in: .whitespaces).isEmpty || importingLink
+                        ) {
+                            Task { await importMapsLink() }
+                        }
+                    }
+                }
+            }
+            .padding(18)
+        }
+    }
+
+    private func labeledField(title: String, placeholder: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(.caption, design: .default).weight(.semibold))
+                .foregroundColor(ShmandelColors.onSurfaceMuted)
+            TextField(placeholder, text: text)
+                .foregroundColor(ShmandelColors.onBackground)
+                .padding(12)
+                .frame(minHeight: ShmandelSpacing.minTouchTarget)
+                .background(ShmandelColors.surfaceVariant)
+                .clipShape(RoundedRectangle(cornerRadius: ShmandelRadius.field, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: ShmandelRadius.field, style: .continuous)
+                        .stroke(ShmandelColors.borderSubtle, lineWidth: 0.85)
+                )
+        }
+    }
+
+    private func spotEnvButton(_ value: String, label: String, icon: String) -> some View {
+        let selected = draft.environment == value
+        return Button {
+            draft.environment = value
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text(label)
+                    .font(.system(.caption, design: .default).weight(.semibold))
+            }
+            .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+            .frame(maxWidth: .infinity, minHeight: ShmandelSpacing.minTouchTarget)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(selected ? ShmandelColors.accent : ShmandelColors.surfaceVariant)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(selected ? ShmandelColors.accent : ShmandelColors.borderSubtle, lineWidth: 0.8)
+                    )
+            )
+        }
+        .buttonStyle(ShmandelPressStyle())
     }
 
     private func fetchGps() async {
@@ -1105,7 +1342,7 @@ private struct CreateSpotSheet: View {
         }
 
         guard let targetCoord else {
-            errorText = "Tap Refresh GPS or switch to Map Pin."
+            errorText = "Tap Refresh or switch to Map Pin."
             return
         }
 

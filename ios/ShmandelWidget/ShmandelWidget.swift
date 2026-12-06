@@ -229,8 +229,8 @@ struct RedRoomCanvasBackground: View {
             }
             LinearGradient(
                 colors: [
-                    Color(hex: 0x090205).opacity(0.76),
-                    ShmandelColors.spicySurface.opacity(0.80),
+                    Color(hex: 0x080204).opacity(0.80),
+                    ShmandelColors.spicySurface.opacity(0.82),
                     ShmandelColors.spicySurfaceElevated.opacity(0.72)
                 ],
                 startPoint: .topLeading,
@@ -378,7 +378,7 @@ struct WidgetCtaPill: View {
     var body: some View {
         let fg = redRoom ? ShmandelColors.spicyOnAccent : ShmandelColors.onAccent
         let topColor = redRoom ? ShmandelColors.spicyAccent : ShmandelColors.accent
-        let bottomColor = redRoom ? ShmandelColors.spicyAccentDeep : Color(hex: 0xCFA055)
+        let bottomColor = redRoom ? ShmandelColors.spicyAccentDeep : ShmandelColors.accentDeep
 
         HStack(spacing: 5) {
             if let icon {
@@ -547,7 +547,7 @@ struct PolaroidPrintCard: View {
                 if let dateStamp, !dateStamp.isEmpty {
                     Text(dateStamp)
                         .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow.opacity(0.85) : Color(hex: 0xB86A28))
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow.opacity(0.92) : Color(hex: 0x8E4B16))
                 }
             }
             .padding(.horizontal, 6)

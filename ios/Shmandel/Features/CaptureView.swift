@@ -49,7 +49,12 @@ struct CameraPickerRepresentable: UIViewControllerRepresentable {
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             if let img = info[.originalImage] as? UIImage {
-                let isFront = (picker.sourceType == .camera && picker.cameraDevice == .front)
+                var isFront = (picker.sourceType == .camera && picker.cameraDevice == .front)
+                if !isFront, let meta = info[.mediaMetadata] as? [String: Any],
+                   let exif = meta["{Exif}"] as? [String: Any],
+                   let lens = exif["LensModel"] as? String {
+                    isFront = lens.localizedCaseInsensitiveContains("front")
+                }
                 let processed = prepareUploadImage(img, mirrorHorizontally: isFront)
                 parent.onPicked(processed)
             }

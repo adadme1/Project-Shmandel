@@ -331,6 +331,7 @@ class MainActivity : ComponentActivity() {
                                         updateProgress = updateProgress,
                                         updateStatus = updateStatus,
                                         mediaUrl = repo::mediaUrl,
+                                        fullPhotoUrl = repo::fullPhotoUrl,
                                         onSync = {
                                             scope.launch {
                                                 syncing = true

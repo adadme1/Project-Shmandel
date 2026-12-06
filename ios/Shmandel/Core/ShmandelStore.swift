@@ -232,9 +232,51 @@ final class ShmandelStore: ObservableObject {
     }
 }
 
+@MainActor
+enum RelicImageCache {
+    private static let images: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 40
+        return cache
+    }()
+    private static var ratios: [String: CGFloat] = [:]
+
+    static func clampedRatio(for image: UIImage) -> CGFloat {
+        let w = image.size.width
+        let h = image.size.height
+        guard w > 0, h > 0 else { return 0.85 }
+        return max(0.38, min(2.60, w / h))
+    }
+
+    static func image(for filename: String) -> UIImage? {
+        images.object(forKey: filename as NSString)
+    }
+
+    @discardableResult
+    static func store(_ image: UIImage, for filename: String) -> CGFloat {
+        let ratio = clampedRatio(for: image)
+        if !filename.isEmpty {
+            images.setObject(image, forKey: filename as NSString)
+            ratios[filename] = ratio
+        }
+        return ratio
+    }
+
+    static func aspectRatio(for filename: String?) -> CGFloat? {
+        guard let filename, !filename.isEmpty else { return nil }
+        return ratios[filename]
+    }
+
+    static func storeAspectRatio(_ ratio: CGFloat, for filename: String?) {
+        guard let filename, !filename.isEmpty, ratio.isFinite, ratio > 0 else { return }
+        ratios[filename] = max(0.38, min(2.60, ratio))
+    }
+}
+
 struct AuthenticatedImage: View {
     let filename: String?
     let api: ApiClient
+    var onAspectRatio: ((CGFloat) -> Void)? = nil
     @State private var uiImage: UIImage?
     @State private var loaded = false
 
@@ -242,9 +284,13 @@ struct AuthenticatedImage: View {
         ZStack {
             ShmandelColors.surfaceVariant
             if let uiImage {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
+                GeometryReader { geo in
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
             } else if !loaded {
                 ProgressView()
                     .tint(ShmandelColors.accent)
@@ -255,9 +301,28 @@ struct AuthenticatedImage: View {
         }
         .clipped()
         .task(id: filename) {
+            guard let filename, !filename.isEmpty else {
+                uiImage = nil
+                loaded = true
+                return
+            }
+            if let cached = RelicImageCache.image(for: filename) {
+                uiImage = cached
+                loaded = true
+                onAspectRatio?(RelicImageCache.aspectRatio(for: filename) ?? RelicImageCache.clampedRatio(for: cached))
+                return
+            }
+            uiImage = nil
             loaded = false
-            uiImage = await api.loadImage(filename: filename)
-            loaded = true
+            if let fetched = await api.loadImage(filename: filename) {
+                let ratio = RelicImageCache.store(fetched, for: filename)
+                uiImage = fetched
+                loaded = true
+                onAspectRatio?(ratio)
+            } else {
+                uiImage = nil
+                loaded = true
+            }
         }
     }
 }

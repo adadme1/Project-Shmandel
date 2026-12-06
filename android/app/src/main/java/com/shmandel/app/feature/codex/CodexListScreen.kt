@@ -9,15 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -26,22 +23,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.RedRoomGlassCard
@@ -64,6 +58,7 @@ fun CodexListScreen(
     updateProgress: Float = 0f,
     updateStatus: String? = null,
     mediaUrl: (String?) -> String?,
+    fullPhotoUrl: (String?) -> String? = mediaUrl,
     onSync: () -> Unit,
     onInstallUpdate: (UpdateInfo) -> Unit = {},
     onDismissUpdate: () -> Unit = {},
@@ -385,6 +380,7 @@ fun CodexListScreen(
                         LiquidRelicCard(
                             relic = relic,
                             mediaUrl = mediaUrl,
+                            fullPhotoUrl = fullPhotoUrl,
                             onClick = { onSelectRelic(relic) },
                         )
                     }
@@ -452,84 +448,21 @@ private fun RedRoomRelicCard(
         vineIntensity = 0.9f,
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    AsyncImage(
-                        model = mediaUrl(relic.u1BlurThumb),
-                        contentDescription = "Red Room Frame 1",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(0.80f)
-                            .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 8.dp, bottomEnd = 8.dp))
-                            .background(ShmandelColors.SpicySurfaceElevated)
-                            .blur(12.dp),
-                    )
-                    AsyncImage(
-                        model = mediaUrl(relic.u2BlurThumb),
-                        contentDescription = "Red Room Frame 2",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(0.80f)
-                            .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 18.dp, bottomEnd = 18.dp))
-                            .background(ShmandelColors.SpicySurfaceElevated)
-                            .blur(12.dp),
-                    )
-                }
+            RelicCardDeck(
+                relicKey = relic.id,
+                frame1Url = null,
+                frame2Url = null,
+                frame1BlurUrl = mediaUrl(relic.u1BlurThumb),
+                frame2BlurUrl = mediaUrl(relic.u2BlurThumb),
+                isSpicy = true,
+                maxHeight = 320.dp,
+                allowSwipe = false,
+                interactiveReveal = false,
+                frontIndex = 0,
+                onFrontIndexChanged = {},
+            )
 
-                // Dark frosted crimson veil over blurred frames
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    ShmandelColors.SpicySurface.copy(alpha = 0.56f),
-                                    ShmandelColors.Background.copy(alpha = 0.64f),
-                                    ShmandelColors.SpicySurface.copy(alpha = 0.56f),
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(ShmandelColors.SpicyAccentDeep.copy(alpha = 0.90f))
-                                .border(1.dp, ShmandelColors.SpicyAccent.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 14.dp, vertical = 5.dp),
-                        ) {
-                            Text(
-                                text = "RED ROOM",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = ShmandelColors.SpicyOnAccent,
-                            )
-                        }
-                        Text(
-                            text = "Hold inside to reveal",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ShmandelColors.SpicyOnAccent.copy(alpha = 0.85f),
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Velvet Relic · Hold inside to reveal",
                 style = MaterialTheme.typography.bodyMedium,
@@ -547,8 +480,14 @@ private fun RedRoomRelicCard(
 private fun LiquidRelicCard(
     relic: RelicEntity,
     mediaUrl: (String?) -> String?,
+    fullPhotoUrl: (String?) -> String?,
     onClick: () -> Unit,
 ) {
+    var frontIndex by remember(relic.id) { mutableIntStateOf(0) }
+    val c1 = relic.u1Caption?.trim().orEmpty()
+    val c2 = relic.u2Caption?.trim().orEmpty()
+    val activeCaption = if (frontIndex == 0) c1 else c2
+
     LiquidGlass(
         modifier = Modifier
             .fillMaxWidth()
@@ -557,59 +496,27 @@ private fun LiquidRelicCard(
         tintAlpha = 0.48f,
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AsyncImage(
-                    model = mediaUrl(relic.u1Thumb),
-                    contentDescription = "First photo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(0.80f)
-                        .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 8.dp, bottomEnd = 8.dp))
-                        .background(ShmandelColors.SurfaceVariant),
-                )
-                AsyncImage(
-                    model = mediaUrl(relic.u2Thumb),
-                    contentDescription = "Second photo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(0.80f)
-                        .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 18.dp, bottomEnd = 18.dp))
-                        .background(ShmandelColors.SurfaceVariant),
-                )
-            }
+            RelicCardDeck(
+                relicKey = relic.id,
+                frame1Url = fullPhotoUrl(relic.u1Thumb) ?: mediaUrl(relic.u1Thumb),
+                frame2Url = fullPhotoUrl(relic.u2Thumb) ?: mediaUrl(relic.u2Thumb),
+                isSpicy = false,
+                maxHeight = 360.dp,
+                allowSwipe = true,
+                frontIndex = frontIndex,
+                onFrontIndexChanged = { frontIndex = it },
+            )
 
-            val c1 = relic.u1Caption?.trim().orEmpty()
-            val c2 = relic.u2Caption?.trim().orEmpty()
-            if (c1.isNotEmpty() || c2.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = c1,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ShmandelColors.OnBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = c2,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ShmandelColors.OnSurfaceMuted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            if (activeCaption.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = activeCaption,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (frontIndex == 0) ShmandelColors.OnBackground else ShmandelColors.OnSurfaceMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
             }
         }
     }

@@ -159,10 +159,9 @@ struct CodexView: View {
                     }
                 } else {
                     ForEach(filteredCrystallized) { relic in
-                        Button { onSelectRelic(relic) } label: {
-                            CrystallizedRelicCard(relic: relic, api: store.api)
+                        CrystallizedRelicCard(relic: relic, api: store.api) {
+                            onSelectRelic(relic)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -272,76 +271,67 @@ private struct DevelopingRelicCard: View {
 private struct CrystallizedRelicCard: View {
     let relic: RelicDTO
     let api: ApiClient
+    let onSelect: () -> Void
+
+    @State private var frontIndex = 0
 
     var body: some View {
         if relic.spicy {
             RedRoomGlassCard(cornerRadius: 24, tintAlpha: 0.74, vineIntensity: 0.80, animated: true) {
                 VStack(alignment: .leading, spacing: 10) {
-                    ZStack {
-                        HStack(spacing: 8) {
-                            AuthenticatedImage(filename: relic.u1BlurThumb, api: api)
-                                .frame(height: 150)
-                                .blur(radius: 8)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            AuthenticatedImage(filename: relic.u2BlurThumb, api: api)
-                                .frame(height: 150)
-                                .blur(radius: 8)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
-
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(hex: 0x120308).opacity(0.58))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(ShmandelColors.spicyOutline.opacity(0.85), lineWidth: 0.8)
-                            )
-
-                        VStack(spacing: 5) {
-                            Image(systemName: "flame.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundColor(ShmandelColors.spicyAccentGlow)
-                            Text("RED ROOM")
-                                .font(.system(size: 12, weight: .bold))
-                                .tracking(1.8)
-                                .foregroundColor(ShmandelColors.spicyOnAccent)
-                            Text("Hold inside to reveal")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                        }
-                    }
+                    RelicCardDeck(
+                        relicId: relic.id,
+                        frame1Filename: nil,
+                        frame2Filename: nil,
+                        frame1BlurFilename: relic.u1BlurThumb,
+                        frame2BlurFilename: relic.u2BlurThumb,
+                        isSpicy: true,
+                        api: api,
+                        maxHeight: 320,
+                        inScrollView: true,
+                        allowSwipe: false,
+                        interactiveReveal: false,
+                        frontIndex: .constant(0),
+                        onTapCard: onSelect
+                    )
 
                     Text("Velvet Relic · Hold inside to reveal")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(ShmandelColors.spicyAccentGlow)
                         .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { onSelect() }
                 }
                 .padding(12)
             }
         } else {
+            let activeCaption = (frontIndex == 0 ? relic.u1Caption : relic.u2Caption)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             LiquidGlassCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        AuthenticatedImage(filename: relic.u1Thumb ?? relic.u1Photo, api: api)
-                            .frame(height: 150)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        AuthenticatedImage(filename: relic.u2Thumb ?? relic.u2Photo, api: api)
-                            .frame(height: 150)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
+                    RelicCardDeck(
+                        relicId: relic.id,
+                        frame1Filename: relic.u1Photo ?? relic.u1Thumb,
+                        frame2Filename: relic.u2Photo ?? relic.u2Thumb,
+                        isSpicy: false,
+                        api: api,
+                        maxHeight: 360,
+                        inScrollView: true,
+                        allowSwipe: true,
+                        frontIndex: $frontIndex,
+                        onTapCard: onSelect
+                    )
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let c1 = relic.u1Caption, !c1.isEmpty {
-                            Text(c1)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(ShmandelColors.onBackground)
-                                .lineLimit(1)
-                        }
-                        if let c2 = relic.u2Caption, !c2.isEmpty {
-                            Text(c2)
-                                .font(.system(size: 13))
-                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                .lineLimit(1)
-                        }
+                    if !activeCaption.isEmpty {
+                        Text(activeCaption)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(frontIndex == 0 ? ShmandelColors.onBackground : ShmandelColors.onSurfaceMuted)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                            .contentShape(Rectangle())
+                            .onTapGesture { onSelect() }
                     }
                 }
                 .padding(12)
@@ -355,31 +345,31 @@ struct RelicDetailSheet: View {
     let api: ApiClient
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var holdFrame1 = false
-    @State private var holdFrame2 = false
-    @State private var holdBoth = false
+    @State private var frontIndex = 0
+    @State private var holdCard = false
+    @State private var holdButton = false
 
     private var anyRevealing: Bool {
-        holdFrame1 || holdFrame2 || holdBoth
+        holdCard || holdButton
     }
 
-    private var holdBothGesture: some Gesture {
+    private var holdButtonGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { _ in
-                if !holdBoth {
+                if !holdButton {
                     withAnimation(.easeOut(duration: 0.2)) {
-                        holdBoth = true
+                        holdButton = true
                     }
                     RedRoomHaptics.shared.startHoldHeartbeat()
                 }
             }
             .onEnded { _ in
-                if holdBoth {
+                if holdButton {
                     withAnimation(.easeOut(duration: 0.08)) {
-                        holdBoth = false
+                        holdButton = false
                     }
                 }
-                if !holdFrame1 && !holdFrame2 {
+                if !holdCard {
                     RedRoomHaptics.shared.stopHoldHeartbeat()
                 }
             }
@@ -396,52 +386,71 @@ struct RelicDetailSheet: View {
                     LiquidBackdrop()
                 }
 
-                VStack(spacing: 0) {
-                    ScrollView {
-                        VStack(spacing: 16) {
-                            frameCard(
-                                title: "Frame 1",
-                                filename: relic.u1Photo ?? relic.u1Thumb,
-                                blurFilename: relic.u1BlurThumb,
-                                caption: relic.u1Caption,
-                                revealed: holdFrame1 || holdBoth,
-                                onPressChanged: { pressing in
-                                    withAnimation(.easeOut(duration: pressing ? 0.2 : 0.08)) {
-                                        holdFrame1 = pressing
-                                    }
-                                    if pressing {
+                VStack(spacing: 12) {
+                    GeometryReader { geo in
+                        VStack {
+                            Spacer(minLength: 0)
+                            RelicCardDeck(
+                                relicId: relic.id,
+                                frame1Filename: relic.u1Photo ?? relic.u1Thumb,
+                                frame2Filename: relic.u2Photo ?? relic.u2Thumb,
+                                frame1BlurFilename: relic.u1BlurThumb,
+                                frame2BlurFilename: relic.u2BlurThumb,
+                                isSpicy: relic.spicy,
+                                api: api,
+                                maxHeight: max(220, geo.size.height - 8),
+                                inScrollView: false,
+                                allowSwipe: true,
+                                interactiveReveal: relic.spicy,
+                                externalRevealed: holdButton,
+                                frontIndex: $frontIndex,
+                                onHoldRevealChanged: { held in
+                                    holdCard = held
+                                    if held {
                                         RedRoomHaptics.shared.startHoldHeartbeat()
-                                    } else if !holdFrame2 && !holdBoth {
+                                    } else if !holdButton {
                                         RedRoomHaptics.shared.stopHoldHeartbeat()
                                     }
                                 }
                             )
-                            frameCard(
-                                title: "Frame 2",
-                                filename: relic.u2Photo ?? relic.u2Thumb,
-                                blurFilename: relic.u2BlurThumb,
-                                caption: relic.u2Caption,
-                                revealed: holdFrame2 || holdBoth,
-                                onPressChanged: { pressing in
-                                    withAnimation(.easeOut(duration: pressing ? 0.2 : 0.08)) {
-                                        holdFrame2 = pressing
-                                    }
-                                    if pressing {
-                                        RedRoomHaptics.shared.startHoldHeartbeat()
-                                    } else if !holdFrame1 && !holdBoth {
-                                        RedRoomHaptics.shared.stopHoldHeartbeat()
-                                    }
-                                }
-                            )
+                            Spacer(minLength: 0)
                         }
-                        .padding(16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+
+                    let activeCaption = (frontIndex == 0 ? relic.u1Caption : relic.u2Caption)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if !activeCaption.isEmpty {
+                        if relic.spicy {
+                            if anyRevealing {
+                                Text(activeCaption)
+                                    .font(.system(size: 15))
+                                    .foregroundColor(ShmandelColors.spicyOnAccent)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(3)
+                                    .padding(.horizontal, 20)
+                            } else {
+                                Text("Sealed · Hold to read")
+                                    .font(.system(size: 13))
+                                    .italic()
+                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                    .padding(.horizontal, 20)
+                            }
+                        } else {
+                            Text(activeCaption)
+                                .font(.system(size: 15))
+                                .foregroundColor(ShmandelColors.onBackground)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(3)
+                                .padding(.horizontal, 20)
+                        }
                     }
 
                     if relic.spicy {
                         HStack(spacing: 8) {
-                            Image(systemName: holdBoth ? "eye.fill" : "hand.tap.fill")
+                            Image(systemName: holdButton ? "eye.fill" : "hand.tap.fill")
                                 .font(.system(size: 14, weight: .semibold))
-                            Text(holdBoth ? "Revealing Both..." : "Hold to Reveal Both")
+                            Text(holdButton ? "Revealing..." : "Hold to Reveal")
                                 .font(.system(size: 14, weight: .bold))
                         }
                         .foregroundColor(ShmandelColors.spicyOnAccent)
@@ -449,17 +458,20 @@ struct RelicDetailSheet: View {
                         .padding(.vertical, 14)
                         .background(
                             Capsule()
-                                .fill(holdBoth ? ShmandelColors.spicyAccentDeep : ShmandelColors.spicyAccent)
+                                .fill(holdButton ? ShmandelColors.spicyAccentDeep : ShmandelColors.spicyAccent)
                                 .overlay(
                                     Capsule().stroke(ShmandelColors.spicyAccentGlow.opacity(0.65), lineWidth: 1)
                                 )
                         )
                         .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
+                        .padding(.bottom, 12)
                         .contentShape(Capsule())
-                        .gesture(holdBothGesture)
+                        .gesture(holdButtonGesture)
+                    } else {
+                        Spacer().frame(height: 12)
                     }
                 }
+                .padding(.top, 8)
             }
             .navigationTitle(relic.spicy ? "Red Room" : "Relic")
             .navigationBarTitleDisplayMode(.inline)
@@ -496,116 +508,14 @@ struct RelicDetailSheet: View {
     private func endReveal() {
         if anyRevealing {
             withAnimation(.easeOut(duration: 0.08)) {
-                holdFrame1 = false
-                holdFrame2 = false
-                holdBoth = false
+                holdCard = false
+                holdButton = false
             }
         } else {
-            holdFrame1 = false
-            holdFrame2 = false
-            holdBoth = false
+            holdCard = false
+            holdButton = false
         }
         RedRoomHaptics.shared.stopHoldHeartbeat()
-    }
-
-    @ViewBuilder
-    private func frameCard(
-        title: String,
-        filename: String?,
-        blurFilename: String?,
-        caption: String?,
-        revealed: Bool,
-        onPressChanged: @escaping (Bool) -> Void
-    ) -> some View {
-        if relic.spicy {
-            RedRoomGlassCard(cornerRadius: 24, tintAlpha: 0.74, vineIntensity: 0.75, animated: true) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(title.uppercased())
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(ShmandelColors.spicyAccentGlow)
-                        Spacer()
-                        Text(revealed ? "EXPOSED" : "SEALED")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(revealed ? ShmandelColors.spicyAccentGlow : ShmandelColors.onSurfaceMuted)
-                    }
-
-                    ZStack {
-                        // Pre-load full photo underneath so hold-to-reveal is instantaneous.
-                        AuthenticatedImage(filename: filename, api: api)
-                            .frame(height: 280)
-                            .opacity(revealed ? 1 : 0)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                        if !revealed {
-                            ZStack {
-                                AuthenticatedImage(filename: blurFilename, api: api)
-                                    .frame(height: 280)
-                                    .blur(radius: 18)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(Color(hex: 0x14040A).opacity(0.68))
-                                    .overlay(
-                                        VStack(spacing: 6) {
-                                            Image(systemName: "flame.fill")
-                                                .font(.system(size: 22, weight: .semibold))
-                                                .foregroundColor(ShmandelColors.spicyAccentGlow)
-                                            Text("RED ROOM")
-                                                .font(.system(size: 13, weight: .bold))
-                                                .tracking(2.0)
-                                                .foregroundColor(ShmandelColors.spicyOnAccent)
-                                            Text("Hold to Reveal")
-                                                .font(.system(size: 12))
-                                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                        }
-                                    )
-                            }
-                            .transition(.opacity)
-                        }
-                    }
-                    .frame(height: 280)
-                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .onLongPressGesture(
-                        minimumDuration: 60.0,
-                        maximumDistance: 24,
-                        pressing: { pressing in onPressChanged(pressing) },
-                        perform: {}
-                    )
-
-                    if let caption, !caption.isEmpty {
-                        if revealed {
-                            Text(caption)
-                                .font(.system(size: 15))
-                                .foregroundColor(ShmandelColors.spicyOnAccent)
-                        } else {
-                            Text("Sealed · Hold frame to read")
-                                .font(.system(size: 13))
-                                .italic()
-                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                        }
-                    }
-                }
-                .padding(14)
-            }
-        } else {
-            LiquidGlassCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(title.uppercased())
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(ShmandelColors.accent)
-                    AuthenticatedImage(filename: filename, api: api)
-                        .frame(height: 280)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    if let caption, !caption.isEmpty {
-                        Text(caption)
-                            .font(.system(size: 15))
-                            .foregroundColor(ShmandelColors.onBackground)
-                    }
-                }
-                .padding(14)
-            }
-        }
     }
 }
 

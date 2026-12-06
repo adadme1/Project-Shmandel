@@ -342,11 +342,19 @@ struct CaptureView: View {
                             VStack(spacing: 14) {
                                 if let img = capturedImage {
                                     ZStack(alignment: .topTrailing) {
-                                        Image(uiImage: img)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(height: 300)
-                                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                        AdaptiveAspectLayout(
+                                            aspectRatio: RelicImageCache.clampedRatio(for: img),
+                                            maxHeight: 420
+                                        ) {
+                                            GeometryReader { geo in
+                                                Image(uiImage: img)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                                    .frame(width: geo.size.width, height: geo.size.height)
+                                                    .clipped()
+                                            }
+                                        }
+                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                         Button {
                                             capturedImage = prepareUploadImage(img, mirrorHorizontally: true, maxDimension: 1440)
                                         } label: {

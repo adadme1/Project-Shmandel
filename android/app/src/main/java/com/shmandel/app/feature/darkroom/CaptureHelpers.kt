@@ -113,6 +113,26 @@ suspend fun copyUriToCache(context: Context, uri: Uri): File? = withContext(Disp
     }.getOrNull()
 }
 
+/** Reads EXIF-aware natural aspect ratio (width / height) clamped to [0.38, 2.60]. */
+suspend fun readImageAspectRatio(file: File): Float? = withContext(Dispatchers.IO) {
+    runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        val orientation = runCatching {
+            ExifInterface(file.absolutePath)
+                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val rotated = orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+            orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+            orientation == ExifInterface.ORIENTATION_TRANSVERSE
+        val w = if (rotated) bounds.outHeight else bounds.outWidth
+        val h = if (rotated) bounds.outWidth else bounds.outHeight
+        (w.toFloat() / h.toFloat()).coerceIn(0.38f, 2.60f)
+    }.getOrNull()
+}
+
 /** One-shot location with a short timeout, like iOS requestOneShotLocation(timeoutSeconds: 2.0). */
 @SuppressLint("MissingPermission")
 suspend fun requestOneShotLocation(context: Context, timeoutMs: Long = 2000L): Pair<Double, Double>? =

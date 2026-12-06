@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +68,7 @@ import com.shmandel.app.core.theme.RedRoomVinesOverlay
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
 import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.feature.codex.extractClampedAspectRatio
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -87,6 +90,7 @@ fun CaptureScreen(
     var pendingFile by remember { mutableStateOf<File?>(null) }
     var capturedFile by remember { mutableStateOf<File?>(null) }
     var capturedUri by remember { mutableStateOf<Uri?>(null) }
+    var capturedAspectRatio by remember(capturedUri) { mutableFloatStateOf(0.86f) }
     var caption by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
     var flipping by remember { mutableStateOf(false) }
@@ -151,6 +155,14 @@ fun CaptureScreen(
             file,
         )
         takePictureLauncher.launch(uri)
+    }
+
+    LaunchedEffect(capturedFile) {
+        capturedFile?.let { file ->
+            readImageAspectRatio(file)?.let { ratio ->
+                capturedAspectRatio = ratio
+            }
+        }
     }
 
     LaunchedEffect(initialSource, relicId, questId) {
@@ -226,50 +238,76 @@ fun CaptureScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                val viewfinderModifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.86f)
-                    .liquidClickable(enabled = capturedUri == null) { launchCamera() }
+                val viewfinderModifier = if (capturedUri == null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.95f)
+                        .liquidClickable { launchCamera() }
+                } else {
+                    Modifier.fillMaxWidth()
+                }
 
                 val viewfinderContent: @Composable () -> Unit = {
                     if (capturedUri != null) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = capturedUri,
-                                contentDescription = "Captured photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            if (isSpicy) {
-                                RedRoomVinesOverlay(intensity = 0.85f)
-                            }
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val availW = maxWidth
+                            val availH = 420.dp
+                            val r = capturedAspectRatio.coerceIn(0.38f, 2.60f)
+                            val frameW = minOf(availW, availH * r)
+                            val frameH = frameW / r
+
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(12.dp)
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.58f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                                    .liquidClickable(enabled = !uploading && !flipping) {
-                                        val current = capturedFile ?: return@liquidClickable
-                                        flipping = true
-                                        scope.launch {
-                                            runCatching { flipFileHorizontally(context, current) }
-                                                .onSuccess { flipped ->
-                                                    capturedFile = flipped
-                                                    capturedUri = Uri.fromFile(flipped)
-                                                }
-                                            flipping = false
+                                    .size(frameW, frameH)
+                                    .clip(RoundedCornerShape(22.dp)),
+                            ) {
+                                AsyncImage(
+                                    model = capturedUri,
+                                    contentDescription = "Captured photo",
+                                    contentScale = ContentScale.Crop,
+                                    onSuccess = { state ->
+                                        extractClampedAspectRatio(state)?.let { ratio ->
+                                            capturedAspectRatio = ratio
                                         }
                                     },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "⇄",
-                                    color = Color.White,
-                                    fontSize = 16.sp,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
+                                if (isSpicy) {
+                                    Box(modifier = Modifier.matchParentSize()) {
+                                        RedRoomVinesOverlay(intensity = 0.85f)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(12.dp)
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.58f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                        .liquidClickable(enabled = !uploading && !flipping) {
+                                            val current = capturedFile ?: return@liquidClickable
+                                            flipping = true
+                                            scope.launch {
+                                                runCatching { flipFileHorizontally(context, current) }
+                                                    .onSuccess { flipped ->
+                                                        capturedFile = flipped
+                                                        capturedUri = Uri.fromFile(flipped)
+                                                    }
+                                                flipping = false
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "⇄",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                    )
+                                }
                             }
                         }
                     } else {

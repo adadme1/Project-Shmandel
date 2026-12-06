@@ -103,6 +103,28 @@ struct RootView: View {
         .sheet(isPresented: $showSettings) {
             SettingsSheet(store: store)
         }
+        .onOpenURL { url in
+            handleDeepLink(url)
+        }
+    }
+
+    private func handleDeepLink(_ url: URL) {
+        guard url.scheme == "shmandel" else { return }
+        switch url.host {
+        case "capture":
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let relicId = comps?.queryItems?.first(where: { $0.name == "relic_id" })?.value
+            activeTab = .codex
+            captureRelicId = (relicId?.isEmpty == false) ? relicId : nil
+            captureQuestId = nil
+            showCapture = true
+        case "forge":
+            activeTab = .forge
+        case "codex":
+            activeTab = .codex
+        default:
+            break
+        }
     }
 }
 

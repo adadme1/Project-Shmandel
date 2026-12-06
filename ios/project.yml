@@ -26,6 +26,8 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Shmandel
+        excludes:
+          - "**/*.entitlements"
     info:
       path: Shmandel/Info.plist
       properties:
@@ -43,7 +45,50 @@ targets:
           NSAllowsArbitraryLoads: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleURLName: com.shmandel.app
+            CFBundleURLSchemes:
+              - shmandel
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shmandel.app
         GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Shmandel/Shmandel.entitlements
+    dependencies:
+      - target: ShmandelWidgetExtension
+        embed: true
+
+  ShmandelWidgetExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: ShmandelWidget
+        excludes:
+          - "**/*.entitlements"
+      - path: Shmandel/Core/Models.swift
+      - path: Shmandel/Core/ApiClient.swift
+      - path: Shmandel/Core/Theme.swift
+      - path: Shmandel/Core/WidgetShared.swift
+    info:
+      path: ShmandelWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Shmandel
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shmandel.app.widget
+        PRODUCT_NAME: ShmandelWidgetExtension
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        CODE_SIGN_ENTITLEMENTS: ShmandelWidget/ShmandelWidgetExtension.entitlements
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework

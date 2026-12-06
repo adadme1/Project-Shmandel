@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import SwiftUI
+import WidgetKit
 
 final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
@@ -61,14 +62,16 @@ private struct OfflineCache: Codable {
 final class ShmandelStore: ObservableObject {
     @Published var baseURL: String {
         didSet {
-            UserDefaults.standard.set(baseURL, forKey: "shmandel_base_url")
+            ShmandelShared.saveCredentials(baseURL: baseURL, token: authToken)
             api.baseURL = baseURL
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
     @Published var authToken: String {
         didSet {
-            UserDefaults.standard.set(authToken, forKey: "shmandel_auth_token")
+            ShmandelShared.saveCredentials(baseURL: baseURL, token: authToken)
             api.token = authToken
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
@@ -90,13 +93,11 @@ final class ShmandelStore: ObservableObject {
     }
 
     init() {
-        let defaultURL = "https://app.yassuo.uk"
-        let rawSaved = UserDefaults.standard.string(forKey: "shmandel_base_url")
-        let savedURL = (rawSaved == nil || rawSaved == "http://192.168.1.100:8088") ? defaultURL : rawSaved!
-        let savedToken = UserDefaults.standard.string(forKey: "shmandel_auth_token") ?? "dev-token-u1"
-        self.baseURL = savedURL
-        self.authToken = savedToken
-        self.api = ApiClient(baseURL: savedURL, token: savedToken)
+        let creds = ShmandelShared.loadCredentials()
+        self.baseURL = creds.baseURL
+        self.authToken = creds.token
+        ShmandelShared.saveCredentials(baseURL: creds.baseURL, token: creds.token)
+        self.api = ApiClient(baseURL: creds.baseURL, token: creds.token)
         loadCache()
     }
 
@@ -134,6 +135,7 @@ final class ShmandelStore: ObservableObject {
             self.activeQuest = try await questReq
             self.activeDraft = try await draftReq
             saveCache()
+            await syncWidgetSnapshot()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -143,7 +145,33 @@ final class ShmandelStore: ObservableObject {
         if let quest = try? await api.getActiveQuest() {
             self.activeQuest = quest
             saveCache()
+            await syncWidgetSnapshot()
         }
+    }
+
+    func syncWidgetSnapshot() async {
+        let snapshot = WidgetSnapshot.build(
+            me: me,
+            relics: relics,
+            activeQuest: activeQuest,
+            activeDraft: activeDraft
+        )
+        WidgetSnapshotStore.saveSnapshot(snapshot)
+
+        if snapshot.state == .latestRelic {
+            async let img1 = api.loadImage(filename: snapshot.u1ThumbFilename)
+            async let img2 = api.loadImage(filename: snapshot.u2ThumbFilename)
+            if let u1 = await img1 {
+                WidgetSnapshotStore.saveThumb(u1, slot: "u1")
+            }
+            if let u2 = await img2 {
+                WidgetSnapshotStore.saveThumb(u2, slot: "u2")
+            }
+        } else {
+            WidgetSnapshotStore.clearThumbs()
+        }
+
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func testConnection() async -> String {

@@ -16,7 +16,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        val baseUrl = (project.findProperty("SHMANDEL_BASE_URL") as String?) ?: "http://10.0.2.2:8088/"
+        val baseUrl = (project.findProperty("SHMANDEL_BASE_URL") as String?) ?: "https://app.yassuo.uk/"
         val authToken = (project.findProperty("SHMANDEL_AUTH_TOKEN") as String?)
             ?: (project.findProperty("USER_1_TOKEN") as String?)
             ?: System.getenv("USER_1_TOKEN")

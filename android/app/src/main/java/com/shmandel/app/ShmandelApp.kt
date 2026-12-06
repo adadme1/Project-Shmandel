@@ -8,6 +8,8 @@ import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.core.network.ApiService
 import com.shmandel.app.core.network.AuthInterceptor
 import com.shmandel.app.core.network.ShmandelRepository
+import com.shmandel.app.core.network.ShmandelConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -31,10 +33,26 @@ class ShmandelApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        ShmandelConfig.init(this)
         ShmandelNotifications.ensureChannels(this)
         db = AppDatabase.build(this)
         okHttpClient = OkHttpClient.Builder()
-            .addInterceptor(AuthInterceptor { BuildConfig.AUTH_TOKEN })
+            .addInterceptor { chain ->
+                // Rewrite host to the user-configured server URL at request time.
+                val req = chain.request()
+                val target = ShmandelConfig.baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
+                if (target == null) {
+                    chain.proceed(req)
+                } else {
+                    val url = req.url.newBuilder()
+                        .scheme(target.scheme)
+                        .host(target.host)
+                        .port(target.port)
+                        .build()
+                    chain.proceed(req.newBuilder().url(url).build())
+                }
+            }
+            .addInterceptor(AuthInterceptor { ShmandelConfig.authToken })
             .build()
         api = Retrofit.Builder()
             .baseUrl(BuildConfig.BASE_URL)

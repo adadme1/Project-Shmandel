@@ -29,6 +29,10 @@ class ShmandelRepository(
         private set
 
     @Volatile
+    var currentUserName: String? = null
+        private set
+
+    @Volatile
     private var lastSelfCrystallizedRelicId: String? = null
 
     @Volatile
@@ -83,7 +87,7 @@ class ShmandelRepository(
 
     fun mediaUrl(filename: String?): String? {
         if (filename.isNullOrBlank()) return null
-        val base = BuildConfig.BASE_URL.trimEnd('/')
+        val base = ShmandelConfig.baseUrl.trim().trimEnd('/')
         return if (filename.startsWith("http://") || filename.startsWith("https://")) {
             filename
         } else {
@@ -91,8 +95,19 @@ class ShmandelRepository(
         }
     }
 
+    suspend fun testConnection(): String {
+        val user = api.me()
+        currentUserId = user.id
+        currentUserName = user.name
+        return "Connected as ${user.name} (${user.id})"
+    }
+
     suspend fun syncAll() {
-        runCatching { currentUserId = api.me().id }
+        runCatching {
+            val me = api.me()
+            currentUserId = me.id
+            currentUserName = me.name
+        }
         syncSpots()
         syncRelics()
         runCatching { syncActiveQuest() }

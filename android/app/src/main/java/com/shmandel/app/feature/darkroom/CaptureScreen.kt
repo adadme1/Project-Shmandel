@@ -1,6 +1,14 @@
 package com.shmandel.app.feature.darkroom
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -51,6 +59,7 @@ fun CaptureScreen(
     repository: ShmandelRepository,
     relicId: String?,
     questId: String? = null,
+    initialSource: String? = null,
     onDone: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -63,6 +72,31 @@ fun CaptureScreen(
     var caption by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var attachLocation by remember { mutableStateOf(false) }
+    var didAutoOpen by remember { mutableStateOf(false) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        attachLocation = grants.values.any { it }
+    }
+
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val file = copyUriToCache(context, uri)
+                if (file != null) {
+                    capturedFile = file
+                    capturedUri = Uri.fromFile(file)
+                    errorMsg = null
+                } else {
+                    errorMsg = "Could not read selected photo."
+                }
+            }
+        }
+    }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
@@ -85,9 +119,19 @@ fun CaptureScreen(
         takePictureLauncher.launch(uri)
     }
 
+    LaunchedEffect(initialSource) {
+        if (didAutoOpen || capturedFile != null || initialSource == null) return@LaunchedEffect
+        didAutoOpen = true
+        when (initialSource) {
+            "camera" -> launchCamera()
+            "library" -> pickImageLauncher.launch("image/*")
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -179,6 +223,49 @@ fun CaptureScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Attach GPS pin",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ShmandelColors.OnBackground,
+                )
+                Switch(
+                    checked = attachLocation,
+                    enabled = !uploading,
+                    onCheckedChange = { on ->
+                        if (!on) {
+                            attachLocation = false
+                        } else {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.ACCESS_FINE_LOCATION,
+                            ) == PackageManager.PERMISSION_GRANTED ||
+                                ContextCompat.checkSelfPermission(
+                                    context, Manifest.permission.ACCESS_COARSE_LOCATION,
+                                ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                attachLocation = true
+                            } else {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = ShmandelColors.Accent,
+                        checkedThumbColor = ShmandelColors.OnAccent,
+                    ),
+                )
+            }
+
             if (errorMsg != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -193,6 +280,19 @@ fun CaptureScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (capturedFile == null) {
+                LiquidGlass(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .liquidClickable(enabled = !uploading) { pickImageLauncher.launch("image/*") },
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Library", style = MaterialTheme.typography.labelLarge, color = ShmandelColors.OnBackground)
+                    }
+                }
+            }
             if (capturedFile != null) {
                 LiquidGlass(
                     modifier = Modifier
@@ -225,11 +325,15 @@ fun CaptureScreen(
                         errorMsg = null
                         scope.launch {
                             runCatching {
+                                val jpeg = prepareUploadFile(context, file)
+                                val coord = if (attachLocation) requestOneShotLocation(context) else null
                                 repository.uploadRelic(
-                                    jpegFile = file,
+                                    jpegFile = jpeg,
                                     caption = caption.trim(),
                                     relicId = relicId,
                                     questId = questId,
+                                    lat = coord?.first,
+                                    lng = coord?.second,
                                 )
                             }.onSuccess {
                                 uploading = false

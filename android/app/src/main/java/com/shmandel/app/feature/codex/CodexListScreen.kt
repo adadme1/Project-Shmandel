@@ -38,12 +38,16 @@ import com.shmandel.app.core.theme.ShmandelIcons
 import com.shmandel.app.core.theme.liquidClickable
 import com.shmandel.app.feature.darkroom.DevelopingCard
 
+
 @Composable
 fun CodexListScreen(
     relics: List<RelicEntity>,
     syncing: Boolean,
+    userName: String?,
+    errorMessage: String?,
     mediaUrl: (String?) -> String?,
     onSync: () -> Unit,
+    onOpenSettings: () -> Unit,
     onNewCapture: () -> Unit,
     onRespondCapture: (String) -> Unit,
     onSelectRelic: (RelicEntity) -> Unit,
@@ -54,38 +58,111 @@ fun CodexListScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Codex",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = ShmandelColors.OnBackground,
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Codex",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = ShmandelColors.OnBackground,
+                        )
+                        Text(
+                            text = userName?.let { "Signed in as $it" } ?: "Tap gear to set server & token",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ShmandelColors.OnSurfaceMuted,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LiquidGlass(
+                            modifier = Modifier.liquidClickable(onClick = onOpenSettings),
+                            shape = RoundedCornerShape(999.dp),
+                            tintAlpha = 0.50f,
+                        ) {
+                            Text(
+                                text = "Settings",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ShmandelColors.OnBackground,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                        LiquidGlass(
+                            modifier = Modifier.liquidClickable(enabled = !syncing, onClick = onSync),
+                            shape = RoundedCornerShape(999.dp),
+                            tintAlpha = 0.50f,
+                        ) {
+                            Text(
+                                text = if (syncing) "Syncing..." else "Refresh",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (syncing) ShmandelColors.OnSurfaceMuted else ShmandelColors.Accent,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (errorMessage != null) {
+                item {
                     LiquidGlass(
-                        modifier = Modifier.liquidClickable(enabled = !syncing, onClick = onSync),
-                        shape = RoundedCornerShape(999.dp),
-                        tintAlpha = 0.50f,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        highlighted = true,
                     ) {
                         Text(
-                            text = if (syncing) "Syncing..." else "Refresh",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (syncing) ShmandelColors.OnSurfaceMuted else ShmandelColors.OnBackground,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ShmandelColors.OnBackground,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            }
+
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(ShmandelColors.Accent, ShmandelColors.Accent.copy(alpha = 0.8f)),
+                            ),
+                        )
+                        .liquidClickable(onClick = onNewCapture),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ShmandelIcons.Camera(color = ShmandelColors.OnAccent, size = 20.dp)
+                        Text(
+                            text = "Snap Polaroid",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ShmandelColors.OnAccent,
                         )
                     }
                 }
             }
 
             if (developing.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "DARKROOM",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ShmandelColors.Accent,
+                    )
+                }
                 items(developing, key = { it.id }) { relic ->
                     DevelopingCard(
                         relic = relic,
@@ -94,28 +171,35 @@ fun CodexListScreen(
                 }
             }
 
-            if (crystallized.isEmpty() && developing.isEmpty()) {
+            item {
+                Text(
+                    text = "CRYSTALLIZED (${crystallized.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ShmandelColors.OnSurfaceMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            if (crystallized.isEmpty()) {
                 item {
                     LiquidGlass(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(26.dp),
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(28.dp),
+                                .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "No moments yet",
-                                style = MaterialTheme.typography.titleLarge,
+                                text = "No crystallized relics yet",
+                                style = MaterialTheme.typography.titleMedium,
                                 color = ShmandelColors.OnBackground,
                             )
                             Text(
-                                text = "Tap the camera button to capture your first double-blind frame.",
+                                text = "Snap a moment and wait for your partner's frame to expose both.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ShmandelColors.OnSurfaceMuted,
                             )
@@ -131,36 +215,6 @@ fun CodexListScreen(
                     )
                 }
             }
-        }
-
-        // Luminous Liquid Glass Camera FAB
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 96.dp)
-                .size(60.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            ShmandelColors.Accent.copy(alpha = 0.95f),
-                            ShmandelColors.Accent.copy(alpha = 0.72f),
-                        )
-                    )
-                )
-                .border(
-                    BorderStroke(
-                        1.dp,
-                        Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f))
-                        ),
-                    ),
-                    CircleShape,
-                )
-                .liquidClickable(onClick = onNewCapture),
-            contentAlignment = Alignment.Center,
-        ) {
-            ShmandelIcons.Camera(color = ShmandelColors.OnAccent, size = 23.dp)
         }
     }
 }

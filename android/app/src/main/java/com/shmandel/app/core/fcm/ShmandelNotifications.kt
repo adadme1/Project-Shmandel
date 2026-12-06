@@ -21,6 +21,7 @@ import androidx.work.workDataOf
 import com.shmandel.app.MainActivity
 import com.shmandel.app.R
 import com.shmandel.app.core.db.RelicEntity
+import com.shmandel.app.core.network.ShmandelConfig
 import com.shmandel.app.core.theme.ShmandelColors
 import java.util.concurrent.TimeUnit
 
@@ -73,6 +74,7 @@ object ShmandelNotifications {
             title = "$who snapped a moment",
             body = "Take your photo within 24h to reveal both frames together.",
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relicId) },
+            enabled = ShmandelConfig.notifDarkroom,
         )
     }
 
@@ -82,6 +84,7 @@ object ShmandelNotifications {
             context = context,
             channelId = CHANNEL_DARKROOM,
             id = notificationId("crystallized", relicId),
+            enabled = ShmandelConfig.notifCodex,
             title = "Relic crystallized",
             body = "Both frames are developed. Tap to view in Codex.",
             intentConfig = {
@@ -111,6 +114,7 @@ object ShmandelNotifications {
             title = "Darkroom film fading soon",
             body = "$remainingLabel left to snap your photo and reveal both frames.",
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relicId) },
+            enabled = ShmandelConfig.notifDarkroom,
         )
     }
 
@@ -123,6 +127,7 @@ object ShmandelNotifications {
             title = "$who locked in",
             body = "Finish voting and lock in to reveal your match.",
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_FORGE) },
+            enabled = ShmandelConfig.notifForge,
         )
     }
 
@@ -136,7 +141,22 @@ object ShmandelNotifications {
             title = header,
             body = "Tap to view your active quest and first clue.",
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_FORGE) },
+            enabled = ShmandelConfig.notifForge,
         )
+    }
+
+    /** Returns false when the system blocks notifications. */
+    fun showTest(context: Context): Boolean {
+        if (!canPost(context)) return false
+        post(
+            context = context,
+            channelId = CHANNEL_DARKROOM,
+            id = 2999,
+            title = "Shmandel",
+            body = "Test notification. Alerts are working.",
+            intentConfig = { putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CODEX) },
+        )
+        return true
     }
 
     fun cancelDraftLockedNotification(context: Context) {
@@ -203,9 +223,10 @@ object ShmandelNotifications {
         body: String,
         intentConfig: Intent.() -> Unit,
         builderConfig: NotificationCompat.Builder.() -> Unit = {},
+        enabled: Boolean = true,
     ) {
         ensureChannels(context)
-        if (!canPost(context)) return
+        if (!enabled || !canPost(context)) return
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

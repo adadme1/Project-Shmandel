@@ -68,6 +68,11 @@ import com.shmandel.app.feature.codex.RelicDetailDialog
 import com.shmandel.app.feature.darkroom.CaptureScreen
 import com.shmandel.app.feature.forge.QuestScreen
 import com.shmandel.app.feature.forge.ResolverScreen
+import com.shmandel.app.feature.settings.SettingsDialog
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.launch
 
@@ -76,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private var deepLinkCaptureRelicId by mutableStateOf<String?>(null)
     private var deepLinkOpenRelicId by mutableStateOf<String?>(null)
     private var captureQuestId by mutableStateOf<String?>(null)
+    private var captureSource by mutableStateOf<String?>(null)
     private var showCapture by mutableStateOf(false)
     private var activeTab by mutableStateOf(TAB_CODEX)
 
@@ -93,6 +99,17 @@ class MainActivity : ComponentActivity() {
                 val activeQuest by repo.observeActiveQuest().collectAsState(initial = null)
                 val scope = rememberCoroutineScope()
                 var syncing by remember { mutableStateOf(false) }
+                var errorMessage by remember { mutableStateOf<String?>(null) }
+                var userName by remember { mutableStateOf<String?>(repo.currentUserName) }
+                var showSettings by remember { mutableStateOf(false) }
+                val lifecycleOwner = LocalLifecycleOwner.current
+
+                suspend fun doSync() {
+                    errorMessage = runCatching { repo.syncAll() }.exceptionOrNull()?.let {
+                        "Sync failed: ${it.message ?: it.javaClass.simpleName}".take(160)
+                    }
+                    userName = repo.currentUserName
+                }
                 var selectedRelic by remember { mutableStateOf<RelicEntity?>(null) }
                 var preselectedSpotId by remember { mutableStateOf<String?>(null) }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -110,8 +127,18 @@ class MainActivity : ComponentActivity() {
                     }
                     repo.syncFcmToken(scope)
                     syncing = true
-                    runCatching { repo.syncAll() }
+                    doSync()
                     syncing = false
+                }
+
+                // Silent foreground poll every 45s while resumed, plus sync on resume (mirrors iOS).
+                LaunchedEffect(lifecycleOwner) {
+                    lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        while (true) {
+                            runCatching { repo.syncAll() }.onSuccess { errorMessage = null }
+                            delay(45_000L)
+                        }
+                    }
                 }
 
                 LaunchedEffect(deepLinkOpenRelicId, relics) {
@@ -151,15 +178,18 @@ class MainActivity : ComponentActivity() {
                                 repository = repo,
                                 relicId = deepLinkCaptureRelicId,
                                 questId = captureQuestId,
+                                initialSource = captureSource,
                                 onDone = {
                                     showCapture = false
                                     deepLinkCaptureRelicId = null
                                     captureQuestId = null
+                                    captureSource = null
                                 },
                                 onCancel = {
                                     showCapture = false
                                     deepLinkCaptureRelicId = null
                                     captureQuestId = null
+                                    captureSource = null
                                 },
                             )
                         }
@@ -185,14 +215,17 @@ class MainActivity : ComponentActivity() {
                                     TAB_CODEX -> CodexListScreen(
                                         relics = relics,
                                         syncing = syncing,
+                                        userName = userName,
+                                        errorMessage = errorMessage,
                                         mediaUrl = repo::mediaUrl,
                                         onSync = {
                                             scope.launch {
                                                 syncing = true
-                                                runCatching { repo.syncAll() }
+                                                doSync()
                                                 syncing = false
                                             }
                                         },
+                                        onOpenSettings = { showSettings = true },
                                         onNewCapture = {
                                             deepLinkCaptureRelicId = null
                                             captureQuestId = null
@@ -252,6 +285,21 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    if (showSettings) {
+                        SettingsDialog(
+                            repository = repo,
+                            onSynced = { userName = repo.currentUserName },
+                            onDismiss = {
+                                showSettings = false
+                                scope.launch {
+                                    syncing = true
+                                    doSync()
+                                    syncing = false
+                                }
+                            },
+                        )
+                    }
+
                     selectedRelic?.let { relic ->
                         RelicDetailDialog(
                             relic = relic,
@@ -279,6 +327,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_CAPTURE, false) == true) {
             deepLinkCaptureRelicId = null
             captureQuestId = intent.getStringExtra(EXTRA_OPEN_CAPTURE_QUEST_ID)
+            captureSource = intent.getStringExtra(EXTRA_CAPTURE_SOURCE)
             showCapture = true
             return
         }
@@ -300,6 +349,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_CAPTURE_RELIC_ID = "open_capture_relic_id"
         const val EXTRA_OPEN_CAPTURE = "open_capture"
         const val EXTRA_OPEN_CAPTURE_QUEST_ID = "open_capture_quest_id"
+        const val EXTRA_CAPTURE_SOURCE = "capture_source"
         const val EXTRA_OPEN_RELIC_ID = "open_relic_id"
         const val EXTRA_OPEN_TAB = "open_tab"
         const val TAB_CODEX = "codex"

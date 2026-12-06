@@ -22,22 +22,37 @@ jobs:
           rows = []
           for y in range(H):
               row = bytearray([0])
-              dy = (y - H/2) / (H/2)
+              ny = y / H
               for x in range(W):
-                  dx = (x - W/2) / (W/2)
-                  d = math.hypot(dx, dy)
-                  # Burgundy-obsidian background #0C080A with warm gold #E0B36A glow
-                  glow = max(0.0, 1.0 - d * 1.15) ** 2.2
-                  r = int(min(255, 12 + glow * 212))
-                  g = int(min(255, 8 + glow * 171))
-                  b = int(min(255, 10 + glow * 96))
-                  # Dual polaroid frames in center
-                  in_left = (-0.42 <= dx <= -0.05) and (-0.34 <= dy <= 0.34)
-                  in_right = (0.05 <= dx <= 0.42) and (-0.34 <= dy <= 0.34)
-                  border_l = in_left and (abs(dx - (-0.42)) < 0.03 or abs(dx - (-0.05)) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
-                  border_r = in_right and (abs(dx - 0.05) < 0.03 or abs(dx - 0.42) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
-                  if border_l or border_r:
-                      r, g, b = 250, 243, 234
+                  nx = x / W
+                  # Bauhaus Constructivist Poster AppIcon:
+                  # Archival paper #F4EFE6, Jet ink #111111, Vermilion #C92420, Cobalt #1546C8, Ochre #F0C020
+                  r, g, b = 244, 239, 230
+                  # Right vertical Klein Cobalt block
+                  if nx >= 0.62:
+                      r, g, b = 21, 70, 200
+                  # Bottom-left Kodak Ochre plate
+                  elif ny >= 0.72:
+                      r, g, b = 240, 192, 32
+                  # Top-left geometric Bauhaus aperture circle (Vermilion)
+                  dx = nx - 0.34
+                  dy = ny - 0.38
+                  dist = math.hypot(dx, dy)
+                  if dist <= 0.22:
+                      if dist >= 0.19:
+                          r, g, b = 17, 17, 17
+                      elif dist <= 0.07:
+                          r, g, b = 17, 17, 17
+                      else:
+                          r, g, b = 201, 36, 32
+                  # Inner cutout dot on right Cobalt plate
+                  if math.hypot(nx - 0.81, ny - 0.26) <= 0.065:
+                      r, g, b = 244, 239, 230
+                  # Crisp Bauhaus black ink grid dividers & outer border
+                  if abs(nx - 0.62) < 0.018 or (nx < 0.62 and abs(ny - 0.72) < 0.018):
+                      r, g, b = 17, 17, 17
+                  if nx < 0.04 or nx > 0.96 or ny < 0.04 or ny > 0.96:
+                      r, g, b = 17, 17, 17
                   row.extend((r, g, b, 255))
               rows.append(bytes(row))
           raw = b"".join(rows)

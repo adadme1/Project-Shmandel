@@ -2,6 +2,10 @@
 
 **A tiny, private app for two people to decide where to go, turn ordinary outings into little quests, and capture memories you only get to see once you've both taken your shot.**
 
+[![Download Android APK](https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/adadme1/Project-Shmandel/releases/latest/download/shmandel.apk)
+
+> **Android 8.0+ required.** Tap the button above to download `shmandel.apk` directly, then open it on your phone (enable *Install unknown apps* if prompted). All builds are also listed on the [Releases](https://github.com/adadme1/Project-Shmandel/releases) page.
+
 ---
 
 Most apps built for couples or close friends try to do too much—feeds, streaks, social layers, endless menus. Project Shmandel goes the other way. It's a quiet, two-person space built around a simple loop: **pick a place together, go live it, and keep a piece of it.**

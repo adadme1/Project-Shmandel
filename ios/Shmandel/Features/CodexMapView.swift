@@ -23,7 +23,7 @@ private struct CreateSpotDraft: Equatable {
     var category: String = "Cafe"
     var environment: String = "INDOOR"
     var budget: Int = 2
-    var vibe: String = "Cozy"
+    var vibe: String = "Romantic"
     var locationMode: SpotLocationMode = .manualPin
     var pinnedLat: Double
     var pinnedLng: Double
@@ -344,7 +344,7 @@ struct CodexMapView: View {
                 result.append(MapPinItem(
                     id: "relic-\(r.id)",
                     coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
-                    title: r.u1Caption ?? "Relic",
+                    title: r.u1Caption ?? "Keepsake",
                     kind: .relic(r)
                 ))
             }
@@ -375,31 +375,36 @@ struct CodexMapView: View {
                     pinView(for: pin)
                 }
             }
-            .ignoresSafeArea(edges: .top)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(ShmandelColors.champagneRose.opacity(0.28), lineWidth: 1)
+            )
+            .padding(.horizontal, 12)
             .preferredColorScheme(.dark)
 
             if isPinningMode {
                 ZStack {
                     Circle()
-                        .fill(ShmandelColors.accent.opacity(0.24))
-                        .frame(width: 44, height: 44)
-                        .overlay(Circle().stroke(ShmandelColors.accent, lineWidth: 2))
+                        .fill(ShmandelColors.accent.opacity(0.28))
+                        .frame(width: 46, height: 46)
+                        .overlay(Circle().stroke(ShmandelColors.champagneRose, lineWidth: 2))
                     Circle()
-                        .fill(Color.white)
+                        .fill(ShmandelColors.satinPaper)
                         .frame(width: 12, height: 12)
-                        .overlay(Circle().stroke(ShmandelColors.onAccent, lineWidth: 2))
+                        .overlay(Circle().stroke(ShmandelColors.accent, lineWidth: 2))
                 }
                 .allowsHitTesting(false)
             }
 
             // Top overlay: Legend, Pin Toggle, + Spot, Search & Locate Me
             VStack(spacing: 8) {
-                HStack {
-                    LiquidGlassCard(cornerRadius: 999, tintAlpha: 0.72) {
+                HStack(spacing: 8) {
+                    LiquidGlassCard(cornerRadius: 999, tintAlpha: 0.90) {
                         HStack(spacing: 10) {
                             HStack(spacing: 5) {
                                 Circle()
-                                    .fill(ShmandelColors.accent)
+                                    .fill(ShmandelColors.accentGlow)
                                     .frame(width: 7, height: 7)
                                 Text("\(litRelicCount) lit")
                                     .font(.system(size: 12, weight: .semibold))
@@ -407,16 +412,16 @@ struct CodexMapView: View {
                             }
                             HStack(spacing: 5) {
                                 Circle()
-                                    .fill(ShmandelColors.surfaceVariant)
+                                    .fill(ShmandelColors.surfaceElevated)
                                     .frame(width: 7, height: 7)
-                                    .overlay(Circle().stroke(ShmandelColors.onSurfaceMuted, lineWidth: 1.5))
+                                    .overlay(Circle().stroke(ShmandelColors.champagneRose, lineWidth: 1.4))
                                 Text("\(store.spots.count) spots")
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                    .foregroundColor(ShmandelColors.champagneRose)
                             }
                         }
                         .padding(.horizontal, 13)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 9)
                     }
 
                     Spacer()
@@ -432,20 +437,21 @@ struct CodexMapView: View {
                             Image(systemName: "mappin")
                                 .font(.system(size: 12, weight: .semibold))
                             Text(isPinningMode ? "Pinning" : "Pin")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 12.5, weight: .semibold))
                         }
-                        .foregroundColor(isPinningMode ? ShmandelColors.accent : ShmandelColors.onBackground)
+                        .foregroundColor(isPinningMode ? ShmandelColors.onAccent : ShmandelColors.champagneRose)
                         .padding(.horizontal, 13)
-                        .padding(.vertical, 8)
-                        .background(ShmandelColors.surface.opacity(0.86))
+                        .frame(minHeight: 40)
+                        .background(isPinningMode ? ShmandelColors.accent : ShmandelColors.surface.opacity(0.92))
                         .clipShape(Capsule())
                         .overlay(
                             Capsule().stroke(
-                                isPinningMode ? ShmandelColors.accent : Color.white.opacity(0.20),
-                                lineWidth: 1
+                                ShmandelColors.champagneRose.opacity(isPinningMode ? 0.8 : 0.35),
+                                lineWidth: 0.9
                             )
                         )
                     }
+                    .buttonStyle(ShmandelPressStyle())
 
                     Button {
                         searchFocused = false
@@ -475,22 +481,31 @@ struct CodexMapView: View {
                             Image(systemName: "plus")
                             Text("Spot")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(ShmandelColors.onAccent)
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(ShmandelColors.accent)
-                        .clipShape(Capsule())
+                        .frame(minHeight: 40)
+                        .background(
+                            Capsule().fill(
+                                LinearGradient(
+                                    colors: [ShmandelColors.accent, ShmandelColors.accentDeep],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        )
+                        .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.45), lineWidth: 0.9))
                     }
+                    .buttonStyle(ShmandelPressStyle())
                 }
 
                 HStack(spacing: 8) {
-                    LiquidGlassCard(cornerRadius: 22, tintAlpha: 0.78) {
+                    LiquidGlassCard(cornerRadius: 22, tintAlpha: 0.90) {
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                            TextField("Search place or Google Maps link", text: $searchQuery)
+                                .foregroundColor(ShmandelColors.champagneRose)
+                            TextField("Search place or Maps link", text: $searchQuery)
                                 .focused($searchFocused)
                                 .submitLabel(.search)
                                 .onSubmit { Task { await runSearch() } }
@@ -505,6 +520,7 @@ struct CodexMapView: View {
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.system(size: 15))
                                         .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                        .frame(width: 32, height: 32)
                                 }
                             }
                             Button {
@@ -521,61 +537,62 @@ struct CodexMapView: View {
                                             .foregroundColor(ShmandelColors.onAccent)
                                     }
                                 }
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
                                 .background(ShmandelColors.accent)
                                 .clipShape(Capsule())
                             }
                             .disabled(searchQuery.trimmingCharacters(in: .whitespaces).isEmpty || searching)
                         }
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 6)
                     }
 
                     Button {
                         Task { await locateMe() }
                     } label: {
-                        LiquidGlassCard(cornerRadius: 24, tintAlpha: 0.78, highlighted: userLocation != nil) {
+                        LiquidGlassCard(cornerRadius: 22, tintAlpha: 0.90, highlighted: userLocation != nil) {
                             Group {
                                 if locating {
                                     ProgressView()
-                                        .tint(ShmandelColors.accent)
+                                        .tint(ShmandelColors.champagneRose)
                                 } else {
                                     Image(systemName: "location.fill")
                                         .font(.system(size: 16, weight: .semibold))
-                                        .foregroundColor(ShmandelColors.accent)
+                                        .foregroundColor(ShmandelColors.champagneRose)
                                 }
                             }
                             .frame(width: 44, height: 44)
                         }
                     }
                     .disabled(locating)
+                    .accessibilityLabel("Locate me")
                 }
 
                 if let searchMessage {
-                    LiquidGlassCard(cornerRadius: 16, tintAlpha: 0.84) {
+                    LiquidGlassCard(cornerRadius: 16, tintAlpha: 0.92) {
                         HStack(spacing: 8) {
                             Text(searchMessage)
-                                .font(.system(size: 12))
+                                .font(ShmandelTypography.caption)
                                 .foregroundColor(ShmandelColors.onSurfaceMuted)
                             Spacer()
                             if !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
-                                Button("Google Maps ↗") {
+                                Button("Google Maps") {
                                     if let url = PlaceSearchHelper.googleMapsSearchURL(query: searchQuery) {
                                         openURL(url)
                                     }
                                 }
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(ShmandelColors.accent)
+                                .foregroundColor(ShmandelColors.champagneRose)
                             }
                         }
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 10)
                     }
                 }
 
                 if !searchResults.isEmpty {
-                    LiquidGlassCard(cornerRadius: 20, tintAlpha: 0.90) {
+                    LiquidGlassCard(cornerRadius: 20, tintAlpha: 0.94) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(searchResults) { res in
@@ -588,7 +605,7 @@ struct CodexMapView: View {
                                                 .foregroundColor(ShmandelColors.onBackground)
                                                 .lineLimit(1)
                                             Text(res.subtitle)
-                                                .font(.system(size: 12))
+                                                .font(ShmandelTypography.caption)
                                                 .foregroundColor(ShmandelColors.onSurfaceMuted)
                                                 .lineLimit(1)
                                         }
@@ -596,7 +613,7 @@ struct CodexMapView: View {
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 10)
                                     }
-                                    Divider().background(Color.white.opacity(0.08))
+                                    Divider().background(ShmandelColors.champagneRose.opacity(0.14))
                                 }
 
                                 Button {
@@ -604,25 +621,24 @@ struct CodexMapView: View {
                                         openURL(url)
                                     }
                                 } label: {
-                                    Text("Search in Google Maps ↗")
+                                    Text("Search in Google Maps")
                                         .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(ShmandelColors.accent)
+                                        .foregroundColor(ShmandelColors.champagneRose)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 10)
                                 }
                             }
                         }
-                        .frame(maxHeight: 240)
+                        .frame(maxHeight: 220)
                     }
                 }
 
                 Spacer()
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.horizontal, 22)
+            .padding(.top, 12)
 
-            // Bottom cards: Crosshair Pinning OR Preview Pin OR Selected Spot
             VStack {
                 Spacer()
                 if isPinningMode {
@@ -633,8 +649,8 @@ struct CodexMapView: View {
                     selectedSpotCard(spot)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 96)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 102)
         }
         .onAppear {
             if !didSetInitialRegion {
@@ -674,29 +690,29 @@ struct CodexMapView: View {
         case .userLocation:
             ZStack {
                 Circle()
-                    .fill(Color.cyan.opacity(0.28))
-                    .frame(width: 26, height: 26)
+                    .fill(ShmandelColors.champagneRose.opacity(0.28))
+                    .frame(width: 28, height: 28)
                 Circle()
-                    .fill(Color.cyan)
+                    .fill(ShmandelColors.champagneRose)
                     .frame(width: 12, height: 12)
-                    .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                    .overlay(Circle().stroke(ShmandelColors.onAccent, lineWidth: 2))
             }
 
         case .preview:
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 Image(systemName: "mappin.and.ellipse")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.white)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(ShmandelColors.onAccent)
                     .padding(9)
-                    .background(Color(hex: 0xFF7A59))
+                    .background(ShmandelColors.accentGlow)
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                    .overlay(Circle().stroke(ShmandelColors.satinPaper, lineWidth: 1.8))
                 Text(pin.title)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(ShmandelColors.onBackground)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(ShmandelColors.background.opacity(0.85))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(ShmandelColors.background.opacity(0.88))
                     .clipShape(Capsule())
             }
 
@@ -704,20 +720,27 @@ struct CodexMapView: View {
             Button {
                 onSelectRelic(relic)
             } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 18, weight: .bold))
+                VStack(spacing: 3) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundColor(ShmandelColors.onAccent)
-                        .padding(8)
-                        .background(ShmandelColors.accent)
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                        .padding(9)
+                        .background(
+                            Circle().fill(
+                                LinearGradient(
+                                    colors: [ShmandelColors.accent, ShmandelColors.accentDeep],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        )
+                        .overlay(Circle().stroke(ShmandelColors.champagneRose.opacity(0.75), lineWidth: 1.2))
                     Text(pin.title)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(ShmandelColors.onBackground)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(ShmandelColors.background.opacity(0.8))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(ShmandelColors.background.opacity(0.86))
                         .clipShape(Capsule())
                 }
             }
@@ -726,20 +749,20 @@ struct CodexMapView: View {
             Button {
                 selectedSpot = holder.spot
             } label: {
-                VStack(spacing: 2) {
+                VStack(spacing: 3) {
                     Image(systemName: "mappin.circle.fill")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        .foregroundColor(ShmandelColors.champagneRose)
                         .padding(8)
-                        .background(ShmandelColors.surface.opacity(0.92))
+                        .background(ShmandelColors.surface.opacity(0.94))
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                        .overlay(Circle().stroke(ShmandelColors.champagneRose.opacity(0.55), lineWidth: 1))
                     Text(pin.title)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(ShmandelColors.onBackground)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(ShmandelColors.background.opacity(0.8))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(ShmandelColors.background.opacity(0.86))
                         .clipShape(Capsule())
                 }
             }
@@ -747,14 +770,14 @@ struct CodexMapView: View {
     }
 
     private var pinningBottomCard: some View {
-        LiquidGlassCard(tintAlpha: 0.86, highlighted: true) {
+        LiquidGlassCard(tintAlpha: 0.94, highlighted: true) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Move map to position pin")
-                    .font(.system(size: 16, weight: .bold))
+                Text("Position your secret pin")
+                    .font(ShmandelTypography.editorialHeader(16))
                     .foregroundColor(ShmandelColors.onBackground)
                 Text(String(format: "%.5f, %.5f", region.center.latitude, region.center.longitude))
-                    .font(.system(size: 13))
-                    .foregroundColor(ShmandelColors.accent)
+                    .font(ShmandelTypography.filmDate)
+                    .foregroundColor(ShmandelColors.champagneRose)
                 HStack(spacing: 8) {
                     GlassPillButton(title: "Cancel") {
                         isPinningMode = false
@@ -763,7 +786,7 @@ struct CodexMapView: View {
                             showCreateSpot = true
                         }
                     }
-                    AccentPillButton(title: "Pin here", icon: "mappin") {
+                    AccentPillButton(title: "Pin Here", icon: "mappin") {
                         isPinningMode = false
                         if returnToCreateAfterPin {
                             returnToCreateAfterPin = false
@@ -792,14 +815,14 @@ struct CodexMapView: View {
     }
 
     private func previewPinCard(_ pin: PlaceSearchResult) -> some View {
-        LiquidGlassCard(tintAlpha: 0.84, highlighted: true) {
+        LiquidGlassCard(tintAlpha: 0.94, highlighted: true) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(pin.title)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(ShmandelTypography.editorialHeader(17))
                     .foregroundColor(ShmandelColors.onBackground)
                     .lineLimit(1)
                 Text("\(pin.subtitle) · \(String(format: "%.5f, %.5f", pin.lat, pin.lng))")
-                    .font(.system(size: 12))
+                    .font(ShmandelTypography.caption)
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
                     .lineLimit(2)
                 HStack(spacing: 8) {
@@ -829,22 +852,24 @@ struct CodexMapView: View {
     }
 
     private func selectedSpotCard(_ spot: SpotDTO) -> some View {
-        LiquidGlassCard(highlighted: true) {
+        LiquidGlassCard(tintAlpha: 0.94, highlighted: true) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(spot.title)
-                        .font(.system(size: 17, weight: .bold))
+                        .font(ShmandelTypography.editorialHeader(17))
                         .foregroundColor(ShmandelColors.onBackground)
                     Spacer()
-                    Button { selectedSpot = nil } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    ShmandelIconButton(
+                        systemName: "xmark",
+                        accessibilityLabel: "Close spot preview"
+                    ) {
+                        selectedSpot = nil
                     }
                 }
-                Text("\(spot.category) • \(spot.environment) • \(spot.vibe)")
-                    .font(.system(size: 13))
+                Text("\(spot.category) · \(spot.environment) · \(spot.vibe)")
+                    .font(ShmandelTypography.caption)
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
-                AccentPillButton(title: "Add to Draft", icon: "wand.and.stars") {
+                AccentPillButton(title: "Add to Tonight", icon: "sparkles") {
                     selectedSpot = nil
                     onAddSpotToDraft(spot)
                 }
@@ -923,7 +948,7 @@ private struct CreateSpotSheet: View {
             ZStack {
                 LiquidBackdrop()
                 Form {
-                    Section("New Spot") {
+                    Section("New Secret Place") {
                         TextField("Title", text: $draft.title)
                         TextField("Category", text: $draft.category)
                         Picker("Environment", selection: $draft.environment) {
@@ -931,7 +956,7 @@ private struct CreateSpotSheet: View {
                             Text("Outdoor").tag("OUTDOOR")
                             Text("Hybrid").tag("HYBRID")
                         }
-                        Stepper("Budget: \(String(repeating: "$", count: draft.budget))", value: $draft.budget, in: 1...4)
+                        Stepper("Indulgence: \(String(repeating: "$", count: draft.budget))", value: $draft.budget, in: 1...4)
                         TextField("Vibe", text: $draft.vibe)
                     }
                     .listRowBackground(ShmandelColors.surface)
@@ -954,28 +979,28 @@ private struct CreateSpotSheet: View {
                         case .manualPin:
                             HStack {
                                 Text(String(format: "%.5f, %.5f", draft.pinnedLat, draft.pinnedLng))
-                                    .font(.system(size: 13))
+                                    .font(ShmandelTypography.filmDate)
                                     .foregroundColor(ShmandelColors.onSurfaceMuted)
                                 Spacer()
                                 Button("Move Pin on Map") {
                                     onRequestMovePin()
                                 }
-                                .foregroundColor(ShmandelColors.accent)
+                                .foregroundColor(ShmandelColors.champagneRose)
                             }
 
                         case .currentGps:
                             HStack {
                                 if fetchingGps {
                                     Text("Getting current GPS...")
-                                        .font(.system(size: 13))
+                                        .font(ShmandelTypography.caption)
                                         .foregroundColor(ShmandelColors.onSurfaceMuted)
                                 } else if let gpsCoord {
                                     Text(String(format: "%.5f, %.5f", gpsCoord.latitude, gpsCoord.longitude))
-                                        .font(.system(size: 13))
+                                        .font(ShmandelTypography.filmDate)
                                         .foregroundColor(ShmandelColors.onBackground)
                                 } else {
                                     Text("GPS not fetched yet")
-                                        .font(.system(size: 13))
+                                        .font(ShmandelTypography.caption)
                                         .foregroundColor(ShmandelColors.onSurfaceMuted)
                                 }
                                 Spacer()
@@ -983,7 +1008,7 @@ private struct CreateSpotSheet: View {
                                     Task { await fetchGps() }
                                 }
                                 .disabled(fetchingGps)
-                                .foregroundColor(ShmandelColors.accent)
+                                .foregroundColor(ShmandelColors.champagneRose)
                             }
 
                         case .mapsLink:
@@ -992,7 +1017,7 @@ private struct CreateSpotSheet: View {
                                 .autocorrectionDisabled()
                             HStack {
                                 Text(String(format: "Pin: %.5f, %.5f", draft.pinnedLat, draft.pinnedLng))
-                                    .font(.system(size: 12))
+                                    .font(ShmandelTypography.filmDate)
                                     .foregroundColor(ShmandelColors.onSurfaceMuted)
                                 Spacer()
                                 Button("Open Maps") {
@@ -1007,7 +1032,7 @@ private struct CreateSpotSheet: View {
                                     Task { await importMapsLink() }
                                 }
                                 .disabled(draft.mapsLinkText.trimmingCharacters(in: .whitespaces).isEmpty || importingLink)
-                                .foregroundColor(ShmandelColors.accent)
+                                .foregroundColor(ShmandelColors.champagneRose)
                             }
                         }
                     }
@@ -1015,24 +1040,25 @@ private struct CreateSpotSheet: View {
 
                     if let errorText {
                         Text(errorText)
-                            .foregroundColor(.red)
+                            .foregroundColor(ShmandelColors.danger)
                             .listRowBackground(ShmandelColors.surface)
                     }
                 }
                 .scrollContentBackground(.hidden)
             }
-            .navigationTitle("Add Spot")
+            .navigationTitle("Add Secret Place")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(saving ? "Saving..." : "Save") {
                         Task { await save() }
                     }
                     .disabled(draft.title.trimmingCharacters(in: .whitespaces).isEmpty || saving || fetchingGps || importingLink)
-                    .foregroundColor(ShmandelColors.accent)
+                    .foregroundColor(ShmandelColors.champagneRose)
                 }
             }
         }
@@ -1115,7 +1141,7 @@ private struct CreateSpotSheet: View {
                 category: draft.category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Cafe" : draft.category,
                 environment: draft.environment,
                 budget: draft.budget,
-                vibe: draft.vibe.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Cozy" : draft.vibe,
+                vibe: draft.vibe.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Romantic" : draft.vibe,
                 lat: targetCoord.latitude,
                 lng: targetCoord.longitude
             ))

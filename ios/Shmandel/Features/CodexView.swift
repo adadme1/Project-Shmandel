@@ -2,10 +2,25 @@ import SwiftUI
 import UserNotifications
 import WidgetKit
 
+private enum VaultViewMode: String, CaseIterable {
+    case deck = "Deck"
+    case scrapbook = "Scrapbook"
+    case places = "Places"
+
+    var icon: String {
+        switch self {
+        case .deck: return "rectangle.stack.fill"
+        case .scrapbook: return "square.grid.2x2.fill"
+        case .places: return "mappin.and.ellipse"
+        }
+    }
+}
+
 private enum CodexFilter: String, CaseIterable {
     case all = "All"
-    case moments = "Moments"
-    case redRoom = "Red Room"
+    case developing = "Waiting"
+    case moments = "Candlelight"
+    case redRoom = "After Dark"
 }
 
 struct CodexView: View {
@@ -14,8 +29,12 @@ struct CodexView: View {
     let onRespondCapture: (String) -> Void
     let onSelectRelic: (RelicDTO) -> Void
     let onOpenSettings: () -> Void
+    var onAddSpotToDraft: (SpotDTO) -> Void = { _ in }
 
+    @State private var viewMode: VaultViewMode = .deck
     @State private var selectedFilter: CodexFilter = .all
+    @State private var spotlightIndex = 0
+    @State private var spotlightHalfIndex = 0
 
     private var developing: [RelicDTO] {
         store.relics.filter { $0.status == "DEVELOPING" }
@@ -25,153 +44,629 @@ struct CodexView: View {
         store.relics.filter { $0.status == "CRYSTALLIZED" }
     }
 
-    private var filteredCrystallized: [RelicDTO] {
+    private var partnerPendingSpicyCount: Int {
+        developing.filter {
+            $0.spicy && $0.isPartnerSubmitted(currentUserId: store.me?.id) && !$0.mySubmitted(currentUserId: store.me?.id)
+        }.count
+    }
+
+    private var spicyCount: Int {
+        crystallized.filter { $0.spicy }.count
+    }
+
+    private var filteredRelics: [RelicDTO] {
         switch selectedFilter {
-        case .all: return crystallized
-        case .moments: return crystallized.filter { !$0.spicy }
-        case .redRoom: return crystallized.filter { $0.spicy }
+        case .all:
+            return crystallized
+        case .developing:
+            return developing
+        case .moments:
+            return crystallized.filter { !$0.spicy }
+        case .redRoom:
+            return crystallized.filter { $0.spicy }
         }
     }
 
+    private var deckSourceRelics: [RelicDTO] {
+        selectedFilter == .developing ? developing : filteredRelics
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Codex")
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundColor(ShmandelColors.onBackground)
-                        Text(store.me.map { "Signed in as \($0.name)" } ?? "Tap gear to set server & token")
-                            .font(.system(size: 13))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
-                    }
-                    Spacer()
-                    Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 18))
-                            .foregroundColor(ShmandelColors.onBackground)
-                            .padding(10)
-                            .background(ShmandelColors.surfaceVariant.opacity(0.8))
-                            .clipShape(Circle())
-                    }
-                    Button {
-                        Task { await store.syncAll() }
-                    } label: {
-                        Image(systemName: store.syncing ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.clockwise")
-                            .font(.system(size: 18))
-                            .foregroundColor(ShmandelColors.accent)
-                            .padding(10)
-                            .background(ShmandelColors.surfaceVariant.opacity(0.8))
-                            .clipShape(Circle())
-                    }
-                    .disabled(store.syncing)
-                }
+        VStack(spacing: 0) {
+            editorialMasthead
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 10)
 
-                if let err = store.errorMessage {
-                    LiquidGlassCard(cornerRadius: 16, highlighted: true) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundColor(ShmandelColors.accent)
-                            Text(err)
-                                .font(.system(size: 12))
-                                .foregroundColor(ShmandelColors.onBackground)
-                                .lineLimit(3)
-                            Spacer()
+            viewModeSwitcher
+                .padding(.horizontal, 18)
+                .padding(.bottom, 10)
+
+            if viewMode == .places {
+                CodexMapView(
+                    store: store,
+                    onSelectRelic: onSelectRelic,
+                    onAddSpotToDraft: onAddSpotToDraft
+                )
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if let err = store.errorMessage {
+                            errorBanner(err)
                         }
-                        .padding(12)
-                    }
-                }
 
-                AccentPillButton(title: "Snap Polaroid", icon: "camera.fill", action: onNewCapture)
+                        if partnerPendingSpicyCount > 0 {
+                            pendingSpicyBanner
+                        }
 
-                if !developing.isEmpty {
-                    Text("DARKROOM")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(ShmandelColors.accent)
-                        .tracking(1.2)
+                        summaryRibbon
 
-                    ForEach(developing) { relic in
-                        DevelopingRelicCard(
-                            relic: relic,
-                            currentUserId: store.me?.id,
-                            onRespond: { onRespondCapture(relic.id) }
-                        )
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    ForEach(CodexFilter.allCases, id: \.self) { filter in
-                        let selected = selectedFilter == filter
-                        let activeColor = filter == .redRoom ? ShmandelColors.spicyAccent : ShmandelColors.accent
-                        let activeText = filter == .redRoom ? ShmandelColors.spicyOnAccent : ShmandelColors.onAccent
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                selectedFilter = filter
-                            }
-                        } label: {
-                            Text(filter.rawValue)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(selected ? activeText : ShmandelColors.onSurfaceMuted)
-                                .padding(.horizontal, 13)
-                                .padding(.vertical, 7)
-                                .background(
-                                    Capsule()
-                                        .fill(selected ? activeColor : ShmandelColors.surfaceVariant.opacity(0.72))
-                                        .overlay(
-                                            Capsule().stroke(
-                                                selected ? activeColor.opacity(0.8) : Color.white.opacity(0.12),
-                                                lineWidth: 0.8
-                                            )
-                                        )
+                        if !developing.isEmpty && selectedFilter != .developing {
+                            VStack(alignment: .leading, spacing: 10) {
+                                SectionEyebrow(
+                                    text: "Sealed Darkroom (\(developing.count))",
+                                    icon: "lock.fill",
+                                    tint: ShmandelColors.champagneRose
                                 )
+                                ForEach(developing) { relic in
+                                    DevelopingRelicCard(
+                                        relic: relic,
+                                        currentUserId: store.me?.id,
+                                        onRespond: { onRespondCapture(relic.id) }
+                                    )
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
+
+                        filterStrip
+
+                        if viewMode == .deck {
+                            deckShowcaseSection
+                        } else {
+                            scrapbookGridSection
+                        }
                     }
-                    Spacer()
+                    .padding(.horizontal, 18)
+                    .padding(.top, 4)
+                    .padding(.bottom, 108)
                 }
-                .padding(.top, 4)
+                .refreshable {
+                    await store.syncAll()
+                }
+            }
+        }
+        .onChange(of: selectedFilter) { _ in
+            spotlightIndex = 0
+            spotlightHalfIndex = 0
+        }
+    }
 
-                Text("CRYSTALLIZED (\(filteredCrystallized.count))")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(selectedFilter == .redRoom ? ShmandelColors.spicyAccentGlow : ShmandelColors.onSurfaceMuted)
-                    .tracking(1.2)
+    private var editorialMasthead: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text("Shmandel")
+                        .font(ShmandelTypography.scriptDisplay(34))
+                        .foregroundColor(ShmandelColors.onBackground)
 
-                if filteredCrystallized.isEmpty {
-                    LiquidGlassCard {
-                        VStack(spacing: 8) {
-                            Image(systemName: selectedFilter == .redRoom ? "flame" : "sparkles")
-                                .font(.system(size: 28))
-                                .foregroundColor(selectedFilter == .redRoom ? ShmandelColors.spicyAccent : ShmandelColors.accent)
-                            Text(crystallized.isEmpty ? "No crystallized relics yet" : "No matching relics")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(ShmandelColors.onBackground)
-                            Text(
-                                crystallized.isEmpty
-                                    ? "Snap a moment and wait for your partner's frame to expose both."
-                                    : "Switch filters or snap a new moment."
-                            )
-                            .font(.system(size: 13))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
-                            .multilineTextAlignment(.center)
-                        }
-                        .padding(24)
-                        .frame(maxWidth: .infinity)
+                    if partnerPendingSpicyCount > 0 {
+                        WaxSealBadge(text: "RED ROOM", icon: "flame.fill", spicy: true)
                     }
-                } else {
-                    ForEach(filteredCrystallized) { relic in
-                        CrystallizedRelicCard(relic: relic, api: store.api) {
+                }
+
+                Text(
+                    store.me.map { "\($0.name) · Ours, after dark" }
+                        ?? "Tap settings to connect your private vault"
+                )
+                .font(ShmandelTypography.caption)
+                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                .lineLimit(1)
+            }
+
+            Spacer()
+
+            ShmandelIconButton(
+                systemName: "slider.horizontal.3",
+                accessibilityLabel: "Vault Settings",
+                accessibilityHint: "Configure server URL, Bearer token, and alerts",
+                action: onOpenSettings
+            )
+
+            ShmandelIconButton(
+                systemName: store.syncing ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.clockwise",
+                accessibilityLabel: "Sync Vault",
+                accessibilityHint: "Fetch latest keepsakes and rendezvous plans",
+                tint: ShmandelColors.accentGlow
+            ) {
+                Task { await store.syncAll() }
+            }
+            .disabled(store.syncing)
+        }
+    }
+
+    private var viewModeSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(VaultViewMode.allCases, id: \.self) { mode in
+                let selected = viewMode == mode
+                Button {
+                    withAnimation(ShmandelMotion.tactile) {
+                        viewMode = mode
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: mode.icon)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(mode.rawValue)
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(
+                        Group {
+                            if selected {
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [ShmandelColors.accent, ShmandelColors.accentDeep],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .overlay(
+                                        Capsule().stroke(ShmandelColors.champagneRose.opacity(0.45), lineWidth: 0.9)
+                                    )
+                            }
+                        }
+                    )
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(ShmandelPressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(
+            Capsule()
+                .fill(ShmandelColors.surface.opacity(0.90))
+                .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.24), lineWidth: 0.9))
+        )
+    }
+
+    private func errorBanner(_ err: String) -> some View {
+        LiquidGlassCard(cornerRadius: 18, highlighted: true) {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(ShmandelColors.accentGlow)
+                Text(err)
+                    .font(ShmandelTypography.caption)
+                    .foregroundColor(ShmandelColors.onBackground)
+                    .lineLimit(3)
+                Spacer()
+            }
+            .padding(14)
+        }
+    }
+
+    private var pendingSpicyBanner: some View {
+        RedRoomGlassCard(cornerRadius: 20, tintAlpha: 0.88, vineIntensity: 0.72, animated: true) {
+            HStack(spacing: 12) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(ShmandelColors.spicyAccentGlow)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("A secret is waiting for you")
+                        .font(ShmandelTypography.editorialHeader(15))
+                        .foregroundColor(ShmandelColors.spicyOnAccent)
+                    Text("Answer with your frame to break the wax seal.")
+                        .font(ShmandelTypography.caption)
+                        .foregroundColor(ShmandelColors.spicyTextMuted)
+                }
+                Spacer()
+            }
+            .padding(14)
+        }
+    }
+
+    private var summaryRibbon: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(ShmandelColors.accentGlow)
+            Text("\(crystallized.count) keepsakes · \(spicyCount) after dark · \(store.spots.count) spots")
+                .font(ShmandelTypography.caption)
+                .foregroundColor(ShmandelColors.champagneRose)
+                .lineLimit(1)
+            Spacer()
+            Button(action: onNewCapture) {
+                Text("Snap")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(ShmandelColors.onAccent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(ShmandelColors.accent))
+            }
+            .buttonStyle(ShmandelPressStyle())
+            .frame(minHeight: 36)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(
+            Capsule()
+                .fill(ShmandelColors.surface.opacity(0.86))
+                .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.24), lineWidth: 0.8))
+        )
+    }
+
+    private var filterStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(CodexFilter.allCases, id: \.self) { filter in
+                    let selected = selectedFilter == filter
+                    let isSpicyTab = filter == .redRoom
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            selectedFilter = filter
+                        }
+                    } label: {
+                        Text(filter.rawValue)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(
+                                selected
+                                    ? ShmandelColors.onAccent
+                                    : (isSpicyTab ? ShmandelColors.spicyTextMuted : ShmandelColors.onSurfaceMuted)
+                            )
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 40)
+                            .background(
+                                Capsule()
+                                    .fill(
+                                        selected
+                                            ? (isSpicyTab ? ShmandelColors.spicyAccent : ShmandelColors.accent)
+                                            : ShmandelColors.surface.opacity(0.85)
+                                    )
+                            )
+                            .overlay(
+                                Capsule()
+                                    .stroke(
+                                        selected
+                                            ? ShmandelColors.champagneRose.opacity(0.55)
+                                            : ShmandelColors.outline.opacity(0.65),
+                                        lineWidth: 0.85
+                                    )
+                            )
+                    }
+                    .buttonStyle(ShmandelPressStyle())
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    @ViewBuilder
+    private var deckShowcaseSection: some View {
+        let items = deckSourceRelics
+        if items.isEmpty {
+            emptyVaultCard
+        } else if selectedFilter == .developing {
+            ForEach(items) { relic in
+                DevelopingRelicCard(
+                    relic: relic,
+                    currentUserId: store.me?.id,
+                    onRespond: { onRespondCapture(relic.id) }
+                )
+            }
+        } else {
+            let safeIdx = min(spotlightIndex, max(0, items.count - 1))
+            let featured = items[safeIdx]
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    SectionEyebrow(
+                        text: "Keepsake \(safeIdx + 1) of \(items.count)",
+                        icon: featured.spicy ? "flame.fill" : "heart.fill",
+                        tint: featured.spicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose
+                    )
+                    Spacer()
+                    HStack(spacing: 8) {
+                        ShmandelIconButton(
+                            systemName: "chevron.left",
+                            accessibilityLabel: "Previous keepsake",
+                            tint: ShmandelColors.champagneRose
+                        ) {
+                            withAnimation(ShmandelMotion.tactile) {
+                                spotlightHalfIndex = 0
+                                spotlightIndex = (safeIdx - 1 + items.count) % items.count
+                            }
+                        }
+                        ShmandelIconButton(
+                            systemName: "chevron.right",
+                            accessibilityLabel: "Next keepsake",
+                            tint: ShmandelColors.champagneRose
+                        ) {
+                            withAnimation(ShmandelMotion.tactile) {
+                                spotlightHalfIndex = 0
+                                spotlightIndex = (safeIdx + 1) % items.count
+                            }
+                        }
+                    }
+                }
+
+                CrystallizedRelicDeckHero(
+                    relic: featured,
+                    spotName: spotTitle(for: featured),
+                    api: store.api,
+                    frontIndex: $spotlightHalfIndex,
+                    onOpenDetail: { onSelectRelic(featured) }
+                )
+
+                if items.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                                let active = idx == safeIdx
+                                Button {
+                                    withAnimation(ShmandelMotion.tactile) {
+                                        spotlightHalfIndex = 0
+                                        spotlightIndex = idx
+                                    }
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        ZStack {
+                                            AuthenticatedImage(
+                                                filename: item.spicy ? item.u1BlurThumb : (item.u1Thumb ?? item.u1Photo),
+                                                api: store.api
+                                            )
+                                            .frame(width: 58, height: 68)
+                                            .blur(radius: item.spicy ? 8 : 0)
+                                            .clipped()
+
+                                            if item.spicy {
+                                                ShmandelColors.spicySurface.opacity(0.42)
+                                                Image(systemName: "flame.fill")
+                                                    .font(.system(size: 13))
+                                                    .foregroundColor(ShmandelColors.spicyAccentGlow)
+                                            }
+                                        }
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .padding(3)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                .fill(item.spicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.satinPaper)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                                .stroke(
+                                                    active ? ShmandelColors.accentGlow : Color.clear,
+                                                    lineWidth: 2
+                                                )
+                                        )
+                                    }
+                                }
+                                .buttonStyle(ShmandelPressStyle())
+                                .accessibilityLabel("Select keepsake \(idx + 1)")
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var scrapbookGridSection: some View {
+        let items = deckSourceRelics
+        if items.isEmpty {
+            emptyVaultCard
+        } else if selectedFilter == .developing {
+            ForEach(items) { relic in
+                DevelopingRelicCard(
+                    relic: relic,
+                    currentUserId: store.me?.id,
+                    onRespond: { onRespondCapture(relic.id) }
+                )
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionEyebrow(
+                    text: "Velvet Scrapbook · \(items.count)",
+                    icon: "photo.on.rectangle.angled",
+                    tint: selectedFilter == .redRoom ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose
+                )
+
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 12, alignment: .top),
+                        GridItem(.flexible(), spacing: 12, alignment: .top)
+                    ],
+                    spacing: 14
+                ) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, relic in
+                        ScrapbookPolaroidTile(
+                            relic: relic,
+                            spotName: spotTitle(for: relic),
+                            api: store.api,
+                            tiltDegrees: idx.isMultiple(of: 2) ? -1.1 : 1.1
+                        ) {
                             onSelectRelic(relic)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 12)
-            .padding(.bottom, 100)
         }
-        .refreshable {
-            await store.syncAll()
+    }
+
+    private var emptyVaultCard: some View {
+        LiquidGlassCard {
+            VStack(spacing: 12) {
+                Image(systemName: selectedFilter == .redRoom ? "flame.fill" : "heart.text.square.fill")
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundColor(selectedFilter == .redRoom ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose)
+
+                Text(crystallized.isEmpty ? "Your vault awaits its first secret" : "Nothing matches this filter")
+                    .font(ShmandelTypography.editorialHeader(18))
+                    .foregroundColor(ShmandelColors.onBackground)
+                    .multilineTextAlignment(.center)
+
+                Text(
+                    crystallized.isEmpty
+                        ? "Snap a frame and invite your partner to expose the pair together."
+                        : "Switch filters above or capture a new keepsake now."
+                )
+                .font(ShmandelTypography.bodyMedium)
+                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                .multilineTextAlignment(.center)
+
+                AccentPillButton(title: "Capture Keepsake", icon: "camera.aperture", action: onNewCapture)
+                    .padding(.top, 4)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    private func spotTitle(for relic: RelicDTO) -> String? {
+        guard let sid = relic.spotId else { return nil }
+        return store.spots.first(where: { $0.id == sid })?.title
+    }
+}
+
+private struct CrystallizedRelicDeckHero: View {
+    let relic: RelicDTO
+    var spotName: String? = nil
+    let api: ApiClient
+    @Binding var frontIndex: Int
+    let onOpenDetail: () -> Void
+
+    private var formattedDate: String {
+        WidgetSnapshotStore.formatFilmDate(WidgetSnapshotStore.parseISO8601(relic.createdAt))
+    }
+
+    var body: some View {
+        let cardContent = VStack(alignment: .leading, spacing: 12) {
+            if relic.spicy {
+                RelicCardDeck(
+                    relicId: relic.id,
+                    frame1Filename: nil,
+                    frame2Filename: nil,
+                    frame1BlurFilename: relic.u1BlurThumb,
+                    frame2BlurFilename: relic.u2BlurThumb,
+                    isSpicy: true,
+                    caption1: relic.u1Caption,
+                    caption2: relic.u2Caption,
+                    dateText: formattedDate,
+                    spotName: nil,
+                    api: api,
+                    maxHeight: 370,
+                    inScrollView: true,
+                    allowSwipe: false,
+                    interactiveReveal: false,
+                    frontIndex: .constant(0),
+                    onTapCard: onOpenDetail
+                )
+
+                Button(action: onOpenDetail) {
+                    HStack {
+                        Image(systemName: "hand.tap.fill")
+                        Text("Open Salon · Hold to unveil")
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(ShmandelColors.champagneRose)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(ShmandelColors.spicySurfaceElevated))
+                    .overlay(Capsule().stroke(ShmandelColors.spicyOutline, lineWidth: 0.9))
+                }
+                .buttonStyle(ShmandelPressStyle())
+            } else {
+                RelicCardDeck(
+                    relicId: relic.id,
+                    frame1Filename: relic.u1Photo ?? relic.u1Thumb,
+                    frame2Filename: relic.u2Photo ?? relic.u2Thumb,
+                    isSpicy: false,
+                    caption1: relic.u1Caption,
+                    caption2: relic.u2Caption,
+                    dateText: formattedDate,
+                    spotName: spotName,
+                    api: api,
+                    maxHeight: 390,
+                    inScrollView: true,
+                    allowSwipe: true,
+                    frontIndex: $frontIndex,
+                    onTapCard: onOpenDetail
+                )
+
+                Button(action: onOpenDetail) {
+                    HStack {
+                        Image(systemName: "sparkles")
+                        Text("Inspect Diptych & Notes")
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(ShmandelColors.champagneRose)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(ShmandelColors.surfaceElevated.opacity(0.9)))
+                    .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.32), lineWidth: 0.8))
+                }
+                .buttonStyle(ShmandelPressStyle())
+            }
+        }
+        .padding(14)
+
+        if relic.spicy {
+            RedRoomGlassCard(cornerRadius: 26, tintAlpha: 0.86, vineIntensity: 0.82, animated: true) {
+                cardContent
+            }
+        } else {
+            LiquidGlassCard(cornerRadius: 26, highlighted: false) {
+                cardContent
+            }
+        }
+    }
+}
+
+private struct ScrapbookPolaroidTile: View {
+    let relic: RelicDTO
+    var spotName: String? = nil
+    let api: ApiClient
+    let tiltDegrees: Double
+    let onSelect: () -> Void
+
+    private var dateLabel: String {
+        WidgetSnapshotStore.formatFilmDate(WidgetSnapshotStore.parseISO8601(relic.createdAt))
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
+            SatinPolaroidFrame(
+                caption: relic.spicy ? nil : relic.u1Caption,
+                dateText: dateLabel,
+                spotName: relic.spicy ? nil : spotName,
+                badgeText: relic.spicy ? "RED ROOM" : nil,
+                isSpicy: relic.spicy
+            ) {
+                ZStack {
+                    if relic.spicy {
+                        AuthenticatedImage(filename: relic.u1BlurThumb, api: api)
+                            .frame(height: 155)
+                            .blur(radius: 10)
+                            .clipped()
+                        RedRoomSilkVeilOverlay(progress: 0, subtitle: "", compact: true)
+                    } else {
+                        AuthenticatedImage(filename: relic.u1Thumb ?? relic.u1Photo, api: api)
+                            .frame(height: 155)
+                            .clipped()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .rotationEffect(.degrees(tiltDegrees))
+        }
+        .buttonStyle(ShmandelPressStyle())
     }
 }
 
@@ -185,81 +680,74 @@ private struct DevelopingRelicCard: View {
         let partnerDone = relic.isPartnerSubmitted(currentUserId: currentUserId)
 
         if relic.spicy {
-            RedRoomGlassCard(cornerRadius: 24, tintAlpha: 0.78, vineIntensity: 0.90, animated: true) {
+            RedRoomGlassCard(cornerRadius: 24, tintAlpha: 0.86, vineIntensity: 0.88, animated: true) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 7) {
-                        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
-                            let t = timeline.date.timeIntervalSinceReferenceDate
-                            let alpha = 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 4.2))
-                            Circle()
-                                .fill(ShmandelColors.spicyAccentGlow)
-                                .frame(width: 7, height: 7)
-                                .opacity(alpha)
-                        }
-                        Text(partnerDone && !myDone ? "RED ROOM · NEW" : "RED ROOM · DEVELOPING")
-                            .font(.system(size: 11, weight: .bold))
-                            .tracking(0.8)
-                            .foregroundColor(ShmandelColors.spicyAccentGlow)
+                    HStack(spacing: 8) {
+                        WaxSealBadge(
+                            text: partnerDone && !myDone ? "RED ROOM · WAITING" : "RED ROOM · SEALED",
+                            icon: "flame.fill",
+                            spicy: true
+                        )
                         Spacer()
                         Image(systemName: "lock.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(ShmandelColors.spicyAccentGlow.opacity(0.85))
+                            .font(.system(size: 13))
+                            .foregroundColor(ShmandelColors.champagneRose)
                     }
 
-                    Text(partnerDone && !myDone ? "Velvet film waiting" : "Sealed in Red Room")
-                        .font(.system(size: 16, weight: .bold))
+                    Text(partnerDone && !myDone ? "Silk invitation from them" : "Sealed in the Red Room")
+                        .font(ShmandelTypography.editorialHeader(18))
                         .foregroundColor(ShmandelColors.spicyOnAccent)
 
                     Text(
                         partnerDone && !myDone
-                            ? "Expose your half · 24h seal"
-                            : "Waiting for your partner's half."
+                            ? "Their half stays veiled until you enter with yours · 24h seal."
+                            : "Waiting for your partner to drop their matching frame."
                     )
-                    .font(.system(size: 13))
-                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    .font(ShmandelTypography.bodyMedium)
+                    .foregroundColor(ShmandelColors.spicyTextMuted)
 
                     if !myDone {
-                        Button(action: onRespond) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "camera.shutter.button")
-                                    .font(.system(size: 14, weight: .semibold))
-                                Text("Enter Red Room")
-                                    .font(.system(size: 14, weight: .semibold))
-                            }
-                            .foregroundColor(ShmandelColors.spicyOnAccent)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 12)
-                            .frame(maxWidth: .infinity)
-                            .background(ShmandelColors.spicyAccent)
-                            .clipShape(Capsule())
-                        }
+                        AccentPillButton(
+                            title: "Answer in Red Room",
+                            icon: "camera.aperture",
+                            spicy: true,
+                            action: onRespond
+                        )
+                        .padding(.top, 2)
                     }
                 }
                 .padding(16)
             }
         } else {
-            LiquidGlassCard(highlighted: partnerDone && !myDone) {
+            LiquidGlassCard(cornerRadius: 24, highlighted: partnerDone && !myDone) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text(partnerDone && !myDone ? "PARTNER SNAPPED A MOMENT" : "DEVELOPING")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(ShmandelColors.accent)
+                        WaxSealBadge(
+                            text: partnerDone && !myDone ? "YOUR TURN TO EXPOSE" : "DEVELOPING",
+                            icon: "heart.fill",
+                            spicy: false
+                        )
                         Spacer()
                         Image(systemName: "lock.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                            .font(.system(size: 13))
+                            .foregroundColor(ShmandelColors.champagneRose)
                     }
 
                     Text(
                         partnerDone && !myDone
-                            ? "Their frame is sealed. Snap yours to expose both."
-                            : "Waiting for your partner to snap their half."
+                            ? "They sealed a keepsake for you. Add your half to unveil both."
+                            : "Waiting for your partner to complete this keepsake."
                     )
-                    .font(.system(size: 14))
+                    .font(ShmandelTypography.bodyMedium)
                     .foregroundColor(ShmandelColors.onBackground)
 
                     if !myDone {
-                        AccentPillButton(title: "Expose With Your Photo", icon: "camera.shutter.button", action: onRespond)
+                        AccentPillButton(
+                            title: "Expose With Your Frame",
+                            icon: "camera.aperture",
+                            action: onRespond
+                        )
+                        .padding(.top, 2)
                     }
                 }
                 .padding(16)
@@ -268,89 +756,28 @@ private struct DevelopingRelicCard: View {
     }
 }
 
-private struct CrystallizedRelicCard: View {
-    let relic: RelicDTO
-    let api: ApiClient
-    let onSelect: () -> Void
-
-    @State private var frontIndex = 0
-
-    var body: some View {
-        if relic.spicy {
-            RedRoomGlassCard(cornerRadius: 24, tintAlpha: 0.74, vineIntensity: 0.80, animated: true) {
-                VStack(alignment: .leading, spacing: 10) {
-                    RelicCardDeck(
-                        relicId: relic.id,
-                        frame1Filename: nil,
-                        frame2Filename: nil,
-                        frame1BlurFilename: relic.u1BlurThumb,
-                        frame2BlurFilename: relic.u2BlurThumb,
-                        isSpicy: true,
-                        api: api,
-                        maxHeight: 320,
-                        inScrollView: true,
-                        allowSwipe: false,
-                        interactiveReveal: false,
-                        frontIndex: .constant(0),
-                        onTapCard: onSelect
-                    )
-
-                    Text("Velvet Relic · Hold inside to reveal")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(ShmandelColors.spicyAccentGlow)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture { onSelect() }
-                }
-                .padding(12)
-            }
-        } else {
-            let activeCaption = (frontIndex == 0 ? relic.u1Caption : relic.u2Caption)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            LiquidGlassCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    RelicCardDeck(
-                        relicId: relic.id,
-                        frame1Filename: relic.u1Photo ?? relic.u1Thumb,
-                        frame2Filename: relic.u2Photo ?? relic.u2Thumb,
-                        isSpicy: false,
-                        api: api,
-                        maxHeight: 360,
-                        inScrollView: true,
-                        allowSwipe: true,
-                        frontIndex: $frontIndex,
-                        onTapCard: onSelect
-                    )
-
-                    if !activeCaption.isEmpty {
-                        Text(activeCaption)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(frontIndex == 0 ? ShmandelColors.onBackground : ShmandelColors.onSurfaceMuted)
-                            .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4)
-                            .contentShape(Rectangle())
-                            .onTapGesture { onSelect() }
-                    }
-                }
-                .padding(12)
-            }
-        }
-    }
+private enum DetailSalonLayout: String, CaseIterable {
+    case deck = "Stacked"
+    case diptych = "Diptych"
 }
 
 struct RelicDetailSheet: View {
     let relic: RelicDTO
     let api: ApiClient
+    var spotName: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var frontIndex = 0
     @State private var holdCard = false
     @State private var holdButton = false
+    @State private var salonLayout: DetailSalonLayout = .deck
 
     private var anyRevealing: Bool {
         holdCard || holdButton
+    }
+
+    private var formattedDate: String {
+        WidgetSnapshotStore.formatFilmDate(WidgetSnapshotStore.parseISO8601(relic.createdAt))
     }
 
     private var holdButtonGesture: some Gesture {
@@ -378,102 +805,28 @@ struct RelicDetailSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                if relic.spicy {
-                    RedRoomBackdrop()
-                    RedRoomVinesOverlay(intensity: 0.92, animated: true)
-                        .ignoresSafeArea()
-                } else {
-                    LiquidBackdrop()
-                }
+                salonBackdrop
 
                 VStack(spacing: 12) {
-                    GeometryReader { geo in
-                        VStack {
-                            Spacer(minLength: 0)
-                            RelicCardDeck(
-                                relicId: relic.id,
-                                frame1Filename: relic.u1Photo ?? relic.u1Thumb,
-                                frame2Filename: relic.u2Photo ?? relic.u2Thumb,
-                                frame1BlurFilename: relic.u1BlurThumb,
-                                frame2BlurFilename: relic.u2BlurThumb,
-                                isSpicy: relic.spicy,
-                                api: api,
-                                maxHeight: max(220, geo.size.height - 8),
-                                inScrollView: false,
-                                allowSwipe: true,
-                                interactiveReveal: relic.spicy,
-                                externalRevealed: holdButton,
-                                frontIndex: $frontIndex,
-                                onHoldRevealChanged: { held in
-                                    holdCard = held
-                                    if held {
-                                        RedRoomHaptics.shared.startHoldHeartbeat()
-                                    } else if !holdButton {
-                                        RedRoomHaptics.shared.stopHoldHeartbeat()
-                                    }
-                                }
-                            )
-                            Spacer(minLength: 0)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if !relic.spicy {
+                        salonLayoutSwitcher
                     }
 
-                    let activeCaption = (frontIndex == 0 ? relic.u1Caption : relic.u2Caption)?
-                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    if !activeCaption.isEmpty {
-                        if relic.spicy {
-                            if anyRevealing {
-                                Text(activeCaption)
-                                    .font(.system(size: 15))
-                                    .foregroundColor(ShmandelColors.spicyOnAccent)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(3)
-                                    .padding(.horizontal, 20)
-                            } else {
-                                Text("Sealed · Hold to read")
-                                    .font(.system(size: 13))
-                                    .italic()
-                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                    .padding(.horizontal, 20)
-                            }
-                        } else {
-                            Text(activeCaption)
-                                .font(.system(size: 15))
-                                .foregroundColor(ShmandelColors.onBackground)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(3)
-                                .padding(.horizontal, 20)
-                        }
+                    if !relic.spicy && salonLayout == .diptych {
+                        diptychContent
+                    } else {
+                        stackedDeckContent
                     }
 
                     if relic.spicy {
-                        HStack(spacing: 8) {
-                            Image(systemName: holdButton ? "eye.fill" : "hand.tap.fill")
-                                .font(.system(size: 14, weight: .semibold))
-                            Text(holdButton ? "Revealing..." : "Hold to Reveal")
-                                .font(.system(size: 14, weight: .bold))
-                        }
-                        .foregroundColor(ShmandelColors.spicyOnAccent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(
-                            Capsule()
-                                .fill(holdButton ? ShmandelColors.spicyAccentDeep : ShmandelColors.spicyAccent)
-                                .overlay(
-                                    Capsule().stroke(ShmandelColors.spicyAccentGlow.opacity(0.65), lineWidth: 1)
-                                )
-                        )
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 12)
-                        .contentShape(Capsule())
-                        .gesture(holdButtonGesture)
+                        holdUnveilBar
                     } else {
-                        Spacer().frame(height: 12)
+                        Spacer().frame(height: 8)
                     }
                 }
                 .padding(.top, 8)
             }
-            .navigationTitle(relic.spicy ? "Red Room" : "Relic")
+            .navigationTitle(relic.spicy ? "Red Room" : "Keepsake")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -481,7 +834,7 @@ struct RelicDetailSheet: View {
                         endReveal()
                         dismiss()
                     }
-                    .foregroundColor(relic.spicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
+                    .foregroundColor(relic.spicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose)
                 }
             }
         }
@@ -503,6 +856,140 @@ struct RelicDetailSheet: View {
         .onDisappear {
             endReveal()
         }
+    }
+
+    @ViewBuilder
+    private var salonBackdrop: some View {
+        if relic.spicy {
+            RedRoomBackdrop()
+            RedRoomVinesOverlay(intensity: 0.88, animated: true)
+                .ignoresSafeArea()
+        } else {
+            LiquidBackdrop()
+        }
+    }
+
+    private var salonLayoutSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(DetailSalonLayout.allCases, id: \.self) { mode in
+                let selected = salonLayout == mode
+                Button {
+                    withAnimation(ShmandelMotion.tactile) {
+                        salonLayout = mode
+                    }
+                } label: {
+                    Text(mode.rawValue)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 38)
+                        .background(
+                            Capsule()
+                                .fill(selected ? ShmandelColors.accent : Color.clear)
+                        )
+                }
+                .buttonStyle(ShmandelPressStyle())
+            }
+        }
+        .padding(4)
+        .background(
+            Capsule()
+                .fill(ShmandelColors.surface.opacity(0.90))
+                .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.28), lineWidth: 0.8))
+        )
+    }
+
+    private var diptychContent: some View {
+        ScrollView {
+            HStack(alignment: .top, spacing: 10) {
+                SatinPolaroidFrame(
+                    caption: relic.u1Caption,
+                    dateText: formattedDate,
+                    spotName: spotName,
+                    badgeText: "Half I",
+                    isSpicy: false
+                ) {
+                    AuthenticatedImage(filename: relic.u1Photo ?? relic.u1Thumb, api: api)
+                        .frame(height: 250)
+                        .clipped()
+                }
+
+                SatinPolaroidFrame(
+                    caption: relic.u2Caption,
+                    dateText: formattedDate,
+                    spotName: spotName,
+                    badgeText: "Half II",
+                    isSpicy: false
+                ) {
+                    AuthenticatedImage(filename: relic.u2Photo ?? relic.u2Thumb, api: api)
+                        .frame(height: 250)
+                        .clipped()
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var stackedDeckContent: some View {
+        GeometryReader { geo in
+            VStack {
+                Spacer(minLength: 0)
+                RelicCardDeck(
+                    relicId: relic.id,
+                    frame1Filename: relic.u1Photo ?? relic.u1Thumb,
+                    frame2Filename: relic.u2Photo ?? relic.u2Thumb,
+                    frame1BlurFilename: relic.u1BlurThumb,
+                    frame2BlurFilename: relic.u2BlurThumb,
+                    isSpicy: relic.spicy,
+                    caption1: relic.u1Caption,
+                    caption2: relic.u2Caption,
+                    dateText: formattedDate,
+                    spotName: relic.spicy ? nil : spotName,
+                    api: api,
+                    maxHeight: max(240, geo.size.height - 6),
+                    inScrollView: false,
+                    allowSwipe: true,
+                    interactiveReveal: relic.spicy,
+                    externalRevealed: holdButton,
+                    frontIndex: $frontIndex,
+                    onHoldRevealChanged: { held in
+                        holdCard = held
+                        if held {
+                            RedRoomHaptics.shared.startHoldHeartbeat()
+                        } else if !holdButton {
+                            RedRoomHaptics.shared.stopHoldHeartbeat()
+                        }
+                    }
+                )
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var holdUnveilBar: some View {
+        let gradientColors = holdButton
+            ? [ShmandelColors.spicyAccentDeep, ShmandelColors.spicyAccent]
+            : [ShmandelColors.spicyAccent, ShmandelColors.spicyAccentDeep]
+
+        return HStack(spacing: 8) {
+            Image(systemName: holdButton ? "eye.fill" : "hand.tap.fill")
+                .font(.system(size: 14, weight: .semibold))
+            Text(holdButton ? "Unveiling..." : "Hold to Part the Silk")
+                .font(.system(size: 14, weight: .bold))
+        }
+        .foregroundColor(ShmandelColors.spicyOnAccent)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(
+            Capsule()
+                .fill(LinearGradient(colors: gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.60), lineWidth: 1))
+        )
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+        .contentShape(Capsule())
+        .gesture(holdButtonGesture)
     }
 
     private func endReveal() {
@@ -549,7 +1036,7 @@ struct SettingsSheet: View {
             ZStack {
                 LiquidBackdrop()
                 Form {
-                    Section("Backend Connection") {
+                    Section("Private Vault Connection") {
                         TextField("Server URL (e.g. https://app.yassuo.uk)", text: $store.baseURL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -570,8 +1057,8 @@ struct SettingsSheet: View {
                             }
                         } label: {
                             HStack {
-                                Text(testing ? "Testing..." : "Test & Sync")
-                                    .foregroundColor(ShmandelColors.accent)
+                                Text(testing ? "Testing..." : "Test & Sync Vault")
+                                    .foregroundColor(ShmandelColors.champagneRose)
                                 Spacer()
                                 if testing { ProgressView() }
                             }
@@ -584,7 +1071,7 @@ struct SettingsSheet: View {
                     }
                     .listRowBackground(ShmandelColors.surface)
 
-                    Section("Notifications") {
+                    Section("Intimate Alerts") {
                         HStack {
                             Text("Permission")
                                 .foregroundColor(ShmandelColors.onBackground)
@@ -592,7 +1079,7 @@ struct SettingsSheet: View {
                             Text(notifStatusLabel)
                                 .font(.system(size: 13))
                                 .foregroundColor(
-                                    notifStatus == .authorized ? ShmandelColors.accent : ShmandelColors.onSurfaceMuted
+                                    notifStatus == .authorized ? ShmandelColors.champagneRose : ShmandelColors.onSurfaceMuted
                                 )
                         }
 
@@ -603,14 +1090,14 @@ struct SettingsSheet: View {
                                     notifStatus = await NotificationManager.shared.authorizationStatus()
                                 }
                             }
-                            .foregroundColor(ShmandelColors.accent)
+                            .foregroundColor(ShmandelColors.accentGlow)
                         } else if notifStatus == .denied {
                             Button("Open iOS Settings") {
                                 if let url = URL(string: UIApplication.openSettingsURLString) {
                                     openURL(url)
                                 }
                             }
-                            .foregroundColor(ShmandelColors.accent)
+                            .foregroundColor(ShmandelColors.accentGlow)
                         }
 
                         Toggle("Darkroom & Expiry Alerts", isOn: $notifDarkroom)
@@ -620,14 +1107,14 @@ struct SettingsSheet: View {
                                 ShmandelShared.notifDarkroomEnabled = val
                             }
 
-                        Toggle("Forge & Quest Alerts", isOn: $notifForge)
+                        Toggle("Tonight & Rendezvous Alerts", isOn: $notifForge)
                             .tint(ShmandelColors.accent)
                             .foregroundColor(ShmandelColors.onBackground)
                             .onChange(of: notifForge) { val in
                                 ShmandelShared.notifForgeEnabled = val
                             }
 
-                        Toggle("Crystallized Relic Alerts", isOn: $notifCodex)
+                        Toggle("Unveiled Keepsake Alerts", isOn: $notifCodex)
                             .tint(ShmandelColors.accent)
                             .foregroundColor(ShmandelColors.onBackground)
                             .onChange(of: notifCodex) { val in
@@ -643,7 +1130,7 @@ struct SettingsSheet: View {
                                     : "Enable notification permission first."
                             }
                         }
-                        .foregroundColor(ShmandelColors.accent)
+                        .foregroundColor(ShmandelColors.champagneRose)
 
                         Button("Test Red Room Buzz") {
                             RedRoomHaptics.shared.playIncomingSpicyBurst()
@@ -677,7 +1164,7 @@ struct SettingsSheet: View {
                         }
                         .foregroundColor(ShmandelColors.spicyAccentGlow)
 
-                        Text("In Safari tap Share → Add to Home Screen, then open Shmandel Web and tap Enable Instant Alerts for real-time buzzes.")
+                        Text("In Safari tap Share -> Add to Home Screen, then open Shmandel Web and tap Enable Instant Alerts for real-time buzzes.")
                             .font(.system(size: 11.5))
                             .foregroundColor(ShmandelColors.onSurfaceMuted)
                     }
@@ -692,7 +1179,7 @@ struct SettingsSheet: View {
                                 .font(.system(size: 12))
                                 .foregroundColor(
                                     ShmandelShared.resolvedAppGroupId != nil
-                                        ? ShmandelColors.accent
+                                        ? ShmandelColors.champagneRose
                                         : ShmandelColors.onSurfaceMuted
                                 )
                                 .lineLimit(1)
@@ -702,10 +1189,10 @@ struct SettingsSheet: View {
                             UIPasteboard.general.string = store.authToken
                             tokenCopied = true
                         }
-                        .foregroundColor(ShmandelColors.accent)
+                        .foregroundColor(ShmandelColors.champagneRose)
 
                         if ShmandelShared.resolvedAppGroupId == nil {
-                            Text("Free Sideloadly installs sandbox widgets. Long-press a widget → Edit Widget and paste your Bearer token.")
+                            Text("Free Sideloadly installs sandbox widgets. Long-press a widget -> Edit Widget and paste your Bearer token.")
                                 .font(.system(size: 11.5))
                                 .foregroundColor(ShmandelColors.onSurfaceMuted)
                         }
@@ -720,7 +1207,7 @@ struct SettingsSheet: View {
                         } label: {
                             HStack {
                                 Text(widgetReloading ? "Reloading Widgets..." : "Reload Widgets")
-                                    .foregroundColor(ShmandelColors.accent)
+                                    .foregroundColor(ShmandelColors.champagneRose)
                                 Spacer()
                                 if widgetReloading { ProgressView() }
                             }
@@ -733,12 +1220,12 @@ struct SettingsSheet: View {
                     notifStatus = await NotificationManager.shared.authorizationStatus()
                 }
             }
-            .navigationTitle("Server Settings")
+            .navigationTitle("Boudoir Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
-                        .foregroundColor(ShmandelColors.accent)
+                        .foregroundColor(ShmandelColors.champagneRose)
                 }
             }
         }

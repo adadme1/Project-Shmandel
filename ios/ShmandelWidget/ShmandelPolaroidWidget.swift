@@ -101,15 +101,15 @@ private struct PolaroidSmallBody: View {
                 .padding(.horizontal, 5)
 
                 HStack(spacing: 4) {
-                    Text(isSpicy ? "Velvet Relic · Hold in app" : (activeCaption ?? "Dual Relic"))
+                    Text(isSpicy ? "After Dark · Tap to unveil" : (activeCaption ?? "Dual Keepsake"))
                         .font(.system(size: 9.5, weight: .medium, design: .serif))
                         .italic()
-                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : Color(hex: 0x261714))
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.satinPaperInk)
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     Text(relic.dateLabel)
                         .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow.opacity(0.85) : Color(hex: 0xB86A28))
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyTextMuted : ShmandelColors.satinPaperMuted)
                 }
                 .padding(.horizontal, 6.5)
                 .frame(height: 21)
@@ -118,7 +118,7 @@ private struct PolaroidSmallBody: View {
                 LinearGradient(
                     colors: isSpicy
                         ? [ShmandelColors.spicySurfaceElevated, ShmandelColors.spicySurface]
-                        : [Color(hex: 0xFAF3EA), Color(hex: 0xEFE3D3)],
+                        : [ShmandelColors.satinPaper, Color(hex: 0xF7DCE4)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -127,8 +127,8 @@ private struct PolaroidSmallBody: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(
-                        isSpicy ? ShmandelColors.spicyAccent.opacity(0.55) : Color.white.opacity(0.55),
-                        lineWidth: 0.6
+                        isSpicy ? ShmandelColors.spicyAccent.opacity(0.60) : ShmandelColors.champagneRose.opacity(0.75),
+                        lineWidth: 0.7
                     )
             )
             .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
@@ -517,8 +517,8 @@ struct ShmandelPolaroidWidget: Widget {
         ) { entry in
             ShmandelPolaroidWidgetView(entry: entry)
         }
-        .configurationDisplayName("Shmandel Polaroids")
-        .description("Dedicated archival dual-frame Polaroid showcase with frame toggle and direct upload.")
+        .configurationDisplayName("Shmandel Keepsakes")
+        .description("Velvet Rouge dual-frame blush-satin keepsake showcase with direct camera capture.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

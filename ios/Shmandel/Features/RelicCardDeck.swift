@@ -40,8 +40,12 @@ struct RelicCardDeck: View {
     var frame1BlurFilename: String? = nil
     var frame2BlurFilename: String? = nil
     var isSpicy: Bool = false
+    var caption1: String? = nil
+    var caption2: String? = nil
+    var dateText: String? = nil
+    var spotName: String? = nil
     let api: ApiClient
-    var maxHeight: CGFloat = 360
+    var maxHeight: CGFloat = 380
     var inScrollView: Bool = false
     var allowSwipe: Bool = true
     var interactiveReveal: Bool = false
@@ -57,6 +61,7 @@ struct RelicCardDeck: View {
     @State private var isFlipping = false
     @State private var isHorizontalDrag = false
     @State private var cardHoldRevealed = false
+    @State private var holdRingProgress: CGFloat = 0
     @State private var gestureMode: DeckGestureMode = .undecided
     @State private var holdTask: Task<Void, Never>?
 
@@ -70,52 +75,96 @@ struct RelicCardDeck: View {
     }
 
     private var deckHeight: CGFloat {
-        let indicatorReserve: CGFloat = allowSwipe ? 34 : 0
-        return max(140, maxHeight - 28 - indicatorReserve)
+        let indicatorReserve: CGFloat = allowSwipe ? 52 : 0
+        return max(150, maxHeight - 24 - indicatorReserve)
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             deckStage
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 18)
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
                 .frame(maxWidth: .infinity)
                 .modifier(deckGestureModifier)
 
             if allowSwipe {
-                Button {
-                    commitFlip(direction: -1)
-                } label: {
-                    HStack(spacing: 6) {
+                HStack(spacing: 14) {
+                    Button {
+                        commitFlip(direction: 1)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(ShmandelColors.champagneRose)
+                            .frame(width: 44, height: 44)
+                            .background(
+                                Circle()
+                                    .fill((isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surfaceElevated).opacity(0.92))
+                            )
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        (isSpicy ? ShmandelColors.spicyOutline : ShmandelColors.champagneRose).opacity(0.45),
+                                        lineWidth: 0.9
+                                    )
+                            )
+                    }
+                    .buttonStyle(ShmandelPressStyle())
+                    .accessibilityLabel("Previous half")
+                    .accessibilityHint("Flips between partner and your photo")
+
+                    HStack(spacing: 8) {
                         ForEach(0..<2, id: \.self) { dotIdx in
                             let active = dotIdx == frontIndex
                             Capsule()
                                 .fill(
                                     active
-                                        ? (isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
-                                        : Color.white.opacity(0.28)
+                                        ? (isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accentGlow)
+                                        : ShmandelColors.champagneRose.opacity(0.28)
                                 )
-                                .frame(width: active ? 16 : 6, height: 6)
+                                .frame(width: active ? 18 : 6, height: 6)
                         }
-                        Text("\(frontIndex + 1) / 2 · Swipe")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        Text(frontIndex == 0 ? "Half I" : "Half II")
+                            .font(ShmandelTypography.filmDate)
+                            .foregroundColor(ShmandelColors.champagneRose)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
                     .background(
                         Capsule()
-                            .fill((isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surface).opacity(0.74))
+                            .fill((isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surface).opacity(0.88))
                             .overlay(
-                                Capsule().stroke(
-                                    isSpicy ? ShmandelColors.spicyOutline : Color.white.opacity(0.14),
-                                    lineWidth: 0.8
-                                )
+                                Capsule()
+                                    .stroke(
+                                        (isSpicy ? ShmandelColors.spicyOutline : ShmandelColors.champagneRose).opacity(0.35),
+                                        lineWidth: 0.8
+                                    )
                             )
                     )
+
+                    Button {
+                        commitFlip(direction: -1)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(ShmandelColors.champagneRose)
+                            .frame(width: 44, height: 44)
+                            .background(
+                                Circle()
+                                    .fill((isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surfaceElevated).opacity(0.92))
+                            )
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        (isSpicy ? ShmandelColors.spicyOutline : ShmandelColors.champagneRose).opacity(0.45),
+                                        lineWidth: 0.9
+                                    )
+                            )
+                    }
+                    .buttonStyle(ShmandelPressStyle())
+                    .accessibilityLabel("Next half")
+                    .accessibilityHint("Flips between partner and your photo")
                 }
-                .buttonStyle(.plain)
             }
         }
         .onAppear {
@@ -146,28 +195,23 @@ struct RelicCardDeck: View {
         let isFront = index == frontIndex
         let fullFile = (index == 0) ? frame1Filename : frame2Filename
         let blurFile = (index == 0) ? frame1BlurFilename : frame2BlurFilename
+        let activeCaption = (index == 0 ? caption1 : caption2)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let dragProgress = min(1.0, abs(dragX) / 78.0)
-        let restingTilt: Double = (frontIndex == 0) ? 5.5 : -5.5
-        let restingX: CGFloat = (frontIndex == 0) ? 12 : -12
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let restingTilt: Double = (frontIndex == 0) ? 4.8 : -4.8
+        let restingX: CGFloat = (frontIndex == 0) ? 11 : -11
+        let outerShape = RoundedRectangle(cornerRadius: ShmandelRadius.polaroid, style: .continuous)
+        let innerShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
-        let rimColor: Color = {
-            if isSpicy {
-                return isFront ? ShmandelColors.spicyAccent.opacity(0.72) : ShmandelColors.spicyOutline.opacity(0.85)
-            }
-            return isFront ? Color.white.opacity(0.30) : Color.white.opacity(0.16)
-        }()
-
-        ZStack {
+        let cardContent = ZStack {
             if !isSpicy {
                 AuthenticatedImage(filename: fullFile, api: api) { ratio in
                     updateFullRatio(index: index, ratio: ratio, fullFile: fullFile, blurFile: blurFile)
                 }
                 if !isFront {
-                    Color.black.opacity(0.24 * Double(1.0 - dragProgress))
+                    ShmandelColors.background.opacity(0.28 * Double(1.0 - dragProgress))
                 }
             } else if interactiveReveal {
-                // Pre-load full photo underneath so hold-to-reveal is instantaneous.
                 AuthenticatedImage(filename: fullFile, api: api) { ratio in
                     updateFullRatio(index: index, ratio: ratio, fullFile: fullFile, blurFile: blurFile)
                 }
@@ -180,26 +224,11 @@ struct RelicCardDeck: View {
                         }
                         .blur(radius: 18)
 
-                        Color(hex: 0x14040A)
-                            .opacity(isFront ? 0.68 : 0.80)
-                            .overlay(
-                                Group {
-                                    if isFront {
-                                        VStack(spacing: 6) {
-                                            Image(systemName: "flame.fill")
-                                                .font(.system(size: 22, weight: .semibold))
-                                                .foregroundColor(ShmandelColors.spicyAccentGlow)
-                                            Text("RED ROOM")
-                                                .font(.system(size: 13, weight: .bold))
-                                                .tracking(2.0)
-                                                .foregroundColor(ShmandelColors.spicyOnAccent)
-                                            Text("Hold to Reveal")
-                                                .font(.system(size: 12))
-                                                .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                        }
-                                    }
-                                }
-                            )
+                        RedRoomSilkVeilOverlay(
+                            progress: isFront ? (effectiveRevealed ? 1.0 : holdRingProgress) : 0,
+                            subtitle: "Hold to part the velvet",
+                            compact: !isFront
+                        )
                     }
                     .transition(.opacity)
                 }
@@ -208,38 +237,97 @@ struct RelicCardDeck: View {
                     AuthenticatedImage(filename: blurFile, api: api) { ratio in
                         updateBlurRatio(index: index, ratio: ratio, fullFile: fullFile, blurFile: blurFile)
                     }
-                    .blur(radius: 8)
+                    .blur(radius: 10)
 
-                    Color(hex: 0x120308)
-                        .opacity(isFront ? 0.58 : 0.74)
-                        .overlay(
-                            Group {
-                                if isFront {
-                                    VStack(spacing: 5) {
-                                        Image(systemName: "flame.fill")
-                                            .font(.system(size: 18, weight: .semibold))
-                                            .foregroundColor(ShmandelColors.spicyAccentGlow)
-                                        Text("RED ROOM")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .tracking(1.8)
-                                            .foregroundColor(ShmandelColors.spicyOnAccent)
-                                        Text("Hold inside to reveal")
-                                            .font(.system(size: 11, weight: .medium))
-                                            .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                    }
-                                }
-                            }
-                        )
+                    RedRoomSilkVeilOverlay(
+                        progress: 0,
+                        subtitle: "After dark · Open to unveil",
+                        compact: !isFront
+                    )
                 }
             }
         }
-        .clipShape(shape)
-        .overlay(shape.stroke(rimColor, lineWidth: 1))
+
+        VStack(alignment: .leading, spacing: caption1 == nil && caption2 == nil ? 0 : 8) {
+            ZStack(alignment: .topTrailing) {
+                cardContent
+                    .clipShape(innerShape)
+                    .overlay(
+                        innerShape.stroke(
+                            (isSpicy ? ShmandelColors.spicyOutline : ShmandelColors.satinPaperInk).opacity(0.16),
+                            lineWidth: 0.75
+                        )
+                    )
+
+                if isFront {
+                    WaxSealBadge(
+                        text: isSpicy ? "RED ROOM" : (index == 0 ? "I" : "II"),
+                        icon: isSpicy ? "flame.fill" : "heart.fill",
+                        spicy: isSpicy
+                    )
+                    .padding(8)
+                }
+            }
+
+            if caption1 != nil || caption2 != nil {
+                VStack(alignment: .leading, spacing: 3) {
+                    if !activeCaption.isEmpty {
+                        if isSpicy && !effectiveRevealed {
+                            Text("Whisper sealed after dark...")
+                                .font(ShmandelTypography.handwrittenCaption(14))
+                                .foregroundColor(ShmandelColors.spicyTextMuted)
+                                .lineLimit(1)
+                        } else {
+                            Text("“\(activeCaption)”")
+                                .font(ShmandelTypography.handwrittenCaption(14))
+                                .foregroundColor(isSpicy ? ShmandelColors.onBackground : ShmandelColors.satinPaperInk)
+                                .lineLimit(2)
+                        }
+                    } else {
+                        Text(isSpicy ? "Kept behind silk" : "Velvet keepsake")
+                            .font(ShmandelTypography.handwrittenCaption(13))
+                            .foregroundColor(isSpicy ? ShmandelColors.spicyTextMuted : ShmandelColors.satinPaperMuted)
+                    }
+
+                    HStack(spacing: 6) {
+                        if let spotName, !spotName.isEmpty, !isSpicy {
+                            Image(systemName: "mappin.and.ellipse")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text(spotName)
+                                .font(.system(size: 10, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        if let dateText, !dateText.isEmpty {
+                            Text(dateText)
+                                .font(ShmandelTypography.filmDate)
+                        }
+                    }
+                    .foregroundColor(isSpicy ? ShmandelColors.spicyTextMuted : ShmandelColors.satinPaperMuted)
+                }
+                .padding(.horizontal, 3)
+            }
+        }
+        .padding(9)
+        .background(
+            outerShape
+                .fill(isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.satinPaper)
+        )
+        .overlay(
+            outerShape
+                .stroke(
+                    isSpicy
+                        ? (isFront ? ShmandelColors.spicyAccentGlow.opacity(0.72) : ShmandelColors.spicyOutline.opacity(0.85))
+                        : (isFront ? ShmandelColors.champagneRose.opacity(0.85) : ShmandelColors.champagneRose.opacity(0.35)),
+                    lineWidth: isFront ? 1.15 : 0.8
+                )
+        )
+        .clipShape(outerShape)
         .shadow(
-            color: Color.black.opacity(isFront ? 0.45 : 0.25),
-            radius: isFront ? 12 : 6,
+            color: (isSpicy ? ShmandelColors.spicyAccent : Color.black).opacity(isFront ? 0.42 : 0.24),
+            radius: isFront ? 14 : 6,
             x: 0,
-            y: isFront ? 6 : 3
+            y: isFront ? 7 : 3
         )
         .scaleEffect(isFront ? 1.0 : (0.93 + 0.07 * dragProgress))
         .rotationEffect(
@@ -265,6 +353,7 @@ struct RelicCardDeck: View {
             isHorizontalDrag: $isHorizontalDrag,
             gestureMode: $gestureMode,
             cardHoldRevealed: $cardHoldRevealed,
+            holdRingProgress: $holdRingProgress,
             holdTask: $holdTask,
             onHoldRevealChanged: onHoldRevealChanged,
             onCommitFlip: { dir in commitFlip(direction: dir) }
@@ -317,6 +406,7 @@ struct RelicCardDeck: View {
         holdTask?.cancel()
         holdTask = nil
         gestureMode = .undecided
+        holdRingProgress = 0
         if cardHoldRevealed {
             cardHoldRevealed = false
             onHoldRevealChanged(false)
@@ -348,6 +438,7 @@ private struct DeckGestureModifier: ViewModifier {
     @Binding var isHorizontalDrag: Bool
     @Binding var gestureMode: DeckGestureMode
     @Binding var cardHoldRevealed: Bool
+    @Binding var holdRingProgress: CGFloat
     @Binding var holdTask: Task<Void, Never>?
     let onHoldRevealChanged: (Bool) -> Void
     let onCommitFlip: (CGFloat) -> Void
@@ -362,8 +453,11 @@ private struct DeckGestureModifier: ViewModifier {
                         .onChanged { value in
                             if gestureMode == .undecided {
                                 if holdTask == nil {
+                                    withAnimation(.linear(duration: 0.14)) {
+                                        holdRingProgress = 1.0
+                                    }
                                     holdTask = Task { @MainActor in
-                                        try? await Task.sleep(nanoseconds: 120_000_000)
+                                        try? await Task.sleep(nanoseconds: 140_000_000)
                                         guard !Task.isCancelled, gestureMode == .undecided else { return }
                                         gestureMode = .holding
                                         withAnimation(.easeOut(duration: 0.2)) {
@@ -377,6 +471,7 @@ private struct DeckGestureModifier: ViewModifier {
                                 if allowSwipe && abs(dx) > 12 && abs(dx) > abs(dy) * 1.15 {
                                     holdTask?.cancel()
                                     holdTask = nil
+                                    holdRingProgress = 0
                                     gestureMode = .swiping
                                     dragX = max(-220, min(220, dx))
                                 }
@@ -387,6 +482,7 @@ private struct DeckGestureModifier: ViewModifier {
                         .onEnded { _ in
                             holdTask?.cancel()
                             holdTask = nil
+                            holdRingProgress = 0
                             let endedMode = gestureMode
                             gestureMode = .undecided
                             if endedMode == .holding {

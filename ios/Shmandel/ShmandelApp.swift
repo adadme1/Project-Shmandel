@@ -75,15 +75,20 @@ final class ShmandelAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
 }
 
 enum ShmandelTab: String, CaseIterable {
-    case codex = "Codex"
-    case forge = "Forge"
-    case map = "Map"
+    case codex = "Vault"
+    case forge = "Tonight"
 
     var icon: String {
         switch self {
-        case .codex: return "rectangle.split.2x1"
-        case .forge: return "wand.and.stars"
-        case .map: return "mappin.and.ellipse"
+        case .codex: return "heart.text.square"
+        case .forge: return "sparkles"
+        }
+    }
+
+    var activeIcon: String {
+        switch self {
+        case .codex: return "heart.text.square.fill"
+        case .forge: return "flame.fill"
         }
     }
 }
@@ -157,12 +162,7 @@ struct RootView: View {
                     CodexView(
                         store: store,
                         onNewCapture: {
-                            captureRelicId = nil
-                            captureQuestId = nil
-                            captureSource = nil
-                            captureLockedSpicy = false
-                            captureIsSpicy = false
-                            showCapture = true
+                            openNewCapture()
                         },
                         onRespondCapture: { relicId in
                             let isSpicy = store.relics.first(where: { $0.id == relicId })?.spicy ?? false
@@ -174,7 +174,11 @@ struct RootView: View {
                             showCapture = true
                         },
                         onSelectRelic: { selectedRelic = $0 },
-                        onOpenSettings: { showSettings = true }
+                        onOpenSettings: { showSettings = true },
+                        onAddSpotToDraft: { spot in
+                            preselectedSpotId = spot.id
+                            activeTab = .forge
+                        }
                     )
                 case .forge:
                     ForgeView(
@@ -189,28 +193,25 @@ struct RootView: View {
                             showCapture = true
                         }
                     )
-                case .map:
-                    CodexMapView(
-                        store: store,
-                        onSelectRelic: { selectedRelic = $0 },
-                        onAddSpotToDraft: { spot in
-                            preselectedSpotId = spot.id
-                            activeTab = .forge
-                        }
-                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            LiquidGlassDock(activeTab: $activeTab)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
+            VelvetMedallionDock(
+                activeTab: $activeTab,
+                hasPendingSpicy: hasPendingSpicy,
+                onCapture: {
+                    openNewCapture()
+                }
+            )
+            .padding(.horizontal, 18)
+            .padding(.bottom, 8)
 
             if shouldShowPrivacyVeil {
                 RedRoomPrivacyVeil()
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: hasPendingSpicy)
+        .animation(.easeInOut(duration: 0.35), value: hasPendingSpicy)
         .task {
             await NotificationManager.shared.requestAuthorizationIfNeeded()
             await store.syncAll()
@@ -239,7 +240,11 @@ struct RootView: View {
             )
         }
         .sheet(item: $selectedRelic) { relic in
-            RelicDetailSheet(relic: relic, api: store.api)
+            RelicDetailSheet(
+                relic: relic,
+                api: store.api,
+                spotName: relic.spotId.flatMap { id in store.spots.first(where: { $0.id == id })?.title }
+            )
         }
         .sheet(isPresented: $showSettings) {
             SettingsSheet(store: store)
@@ -252,6 +257,15 @@ struct RootView: View {
             deepLinkBus.pendingURL = nil
             handleDeepLink(url)
         }
+    }
+
+    private func openNewCapture() {
+        captureRelicId = nil
+        captureQuestId = nil
+        captureSource = nil
+        captureLockedSpicy = false
+        captureIsSpicy = false
+        showCapture = true
     }
 
     private func handleDeepLink(_ url: URL) {
@@ -296,50 +310,150 @@ struct RootView: View {
     }
 }
 
-private struct LiquidGlassDock: View {
+private struct VelvetMedallionDock: View {
     @Binding var activeTab: ShmandelTab
+    let hasPendingSpicy: Bool
+    let onCapture: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        LiquidGlassCard(cornerRadius: 33, tintAlpha: 0.72) {
-            HStack(spacing: 4) {
-                ForEach(ShmandelTab.allCases, id: \.self) { tab in
-                    let selected = activeTab == tab
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.75)) {
-                            activeTab = tab
-                        }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 18, weight: .semibold))
-                            Text(tab.rawValue)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(selected ? ShmandelColors.onBackground : ShmandelColors.onSurfaceMuted)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .background(
-                            Group {
-                                if selected {
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [Color.white.opacity(0.20), Color.white.opacity(0.08)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
-                                        )
-                                        .overlay(
-                                            Capsule().stroke(Color.white.opacity(0.32), lineWidth: 0.8)
-                                        )
-                                }
-                            }
+        ZStack(alignment: .center) {
+            HStack(spacing: 0) {
+                dockTabButton(.codex)
+                Spacer().frame(width: 82)
+                dockTabButton(.forge)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(height: 60)
+            .background(
+                RoundedRectangle(cornerRadius: ShmandelRadius.dock, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: hasPendingSpicy
+                                ? [Color(hex: 0x330715), Color(hex: 0x1E040C)]
+                                : [Color(hex: 0x2B0F1E), Color(hex: 0x1D0813)],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: ShmandelRadius.dock, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                (hasPendingSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose).opacity(0.45),
+                                ShmandelColors.outline.opacity(0.55)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(color: Color.black.opacity(0.46), radius: 18, x: 0, y: 10)
+
+            Button(action: onCapture) {
+                ZStack {
+                    if hasPendingSpicy {
+                        Circle()
+                            .fill(ShmandelColors.spicyAccent.opacity(0.32))
+                            .frame(width: 70, height: 70)
+                    }
+
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: hasPendingSpicy
+                                    ? [ShmandelColors.spicyAccentGlow, ShmandelColors.spicyAccent, ShmandelColors.spicyAccentDeep]
+                                    : [ShmandelColors.accentGlow, ShmandelColors.accent, ShmandelColors.accentDeep],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 58, height: 58)
+                        .overlay(
+                            Circle()
+                                .stroke(ShmandelColors.champagneRose.opacity(0.75), lineWidth: 1.2)
+                        )
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white.opacity(0.22), lineWidth: 0.7)
+                                .padding(4)
+                        )
+                        .shadow(
+                            color: (hasPendingSpicy ? ShmandelColors.spicyAccent : ShmandelColors.accent).opacity(0.55),
+                            radius: 14,
+                            x: 0,
+                            y: 6
+                        )
+
+                    Image(systemName: hasPendingSpicy ? "flame.fill" : "camera.aperture")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(ShmandelColors.onAccent)
+
+                    if hasPendingSpicy {
+                        Circle()
+                            .fill(ShmandelColors.champagneRose)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().stroke(ShmandelColors.spicyAccentDeep, lineWidth: 1.5))
+                            .offset(x: 20, y: -20)
                     }
                 }
+                .offset(y: -12)
             }
-            .padding(5)
+            .buttonStyle(ShmandelPressStyle(scale: 0.94))
+            .accessibilityLabel(hasPendingSpicy ? "Open Red Room capture" : "Capture a new keepsake")
+            .accessibilityHint("Opens camera and photo darkroom")
         }
-        .frame(height: 64)
+        .animation(reduceMotion ? nil : ShmandelMotion.tactile, value: activeTab)
+    }
+
+    private func dockTabButton(_ tab: ShmandelTab) -> some View {
+        let selected = activeTab == tab
+        return Button {
+            withAnimation(reduceMotion ? nil : ShmandelMotion.tactile) {
+                activeTab = tab
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: selected ? tab.activeIcon : tab.icon)
+                    .font(.system(size: 16, weight: .semibold))
+                Text(tab.rawValue)
+                    .font(.system(size: 13, weight: .semibold))
+                    .tracking(0.2)
+            }
+            .foregroundColor(
+                selected
+                    ? ShmandelColors.onBackground
+                    : (hasPendingSpicy ? ShmandelColors.spicyTextMuted : ShmandelColors.onSurfaceMuted)
+            )
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(
+                Group {
+                    if selected {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        ShmandelColors.surfaceElevated.opacity(0.95),
+                                        ShmandelColors.accentDeep.opacity(0.45)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .overlay(
+                                Capsule().stroke(ShmandelColors.champagneRose.opacity(0.48), lineWidth: 0.9)
+                            )
+                    }
+                }
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ShmandelPressStyle())
+        .accessibilityLabel(tab.rawValue)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -75,7 +75,9 @@ final class ShmandelStore: ObservableObject {
     }
 
     init() {
-        let savedURL = UserDefaults.standard.string(forKey: "shmandel_base_url") ?? "http://192.168.1.100:8088"
+        let defaultURL = "https://app.yassuo.uk"
+        let rawSaved = UserDefaults.standard.string(forKey: "shmandel_base_url")
+        let savedURL = (rawSaved == nil || rawSaved == "http://192.168.1.100:8088") ? defaultURL : rawSaved!
         let savedToken = UserDefaults.standard.string(forKey: "shmandel_auth_token") ?? "dev-token-u1"
         self.baseURL = savedURL
         self.authToken = savedToken

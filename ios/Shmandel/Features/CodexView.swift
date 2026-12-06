@@ -258,7 +258,7 @@ struct SettingsSheet: View {
                 LiquidBackdrop()
                 Form {
                     Section("Backend Connection") {
-                        TextField("Server URL (e.g. http://192.168.1.5:8088)", text: $store.baseURL)
+                        TextField("Server URL (e.g. https://app.yassuo.uk)", text: $store.baseURL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)

@@ -22,23 +22,58 @@ jobs:
           rows = []
           for y in range(H):
               row = bytearray([0])
-              dy = (y - H/2) / (H/2)
+              ny = (y - H * 0.5) / (H * 0.5)
               for x in range(W):
-                  dx = (x - W/2) / (W/2)
-                  d = math.hypot(dx, dy)
-                  # Burgundy-obsidian background #0C080A with warm gold #E0B36A glow
-                  glow = max(0.0, 1.0 - d * 1.15) ** 2.2
-                  r = int(min(255, 12 + glow * 212))
-                  g = int(min(255, 8 + glow * 171))
-                  b = int(min(255, 10 + glow * 96))
-                  # Dual polaroid frames in center
-                  in_left = (-0.42 <= dx <= -0.05) and (-0.34 <= dy <= 0.34)
-                  in_right = (0.05 <= dx <= 0.42) and (-0.34 <= dy <= 0.34)
-                  border_l = in_left and (abs(dx - (-0.42)) < 0.03 or abs(dx - (-0.05)) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
-                  border_r = in_right and (abs(dx - 0.05) < 0.03 or abs(dx - 0.42) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
-                  if border_l or border_r:
-                      r, g, b = 250, 243, 234
-                  row.extend((r, g, b, 255))
+                  nx = (x - W * 0.5) / (W * 0.5)
+                  d = math.hypot(nx, ny)
+                  # Deep Velvet Mulberry-Bordeaux backdrop (#1A0812) with Velvet Rouge glow
+                  glow = max(0.0, 1.0 - d * 0.92) ** 2.1
+                  r = 26.0 + glow * 88.0
+                  g = 8.0 + glow * 12.0
+                  b = 18.0 + glow * 34.0
+
+                  # Sculpted crimson wax-seal medallion in center
+                  wax_r = 0.61
+                  if d < wax_r + 0.045:
+                      edge_t = max(0.0, min(1.0, (wax_r - d) * 38.0))
+                      shadow_t = max(0.0, min(1.0, (wax_r + 0.045 - d) * 18.0)) * (1.0 - edge_t)
+                      r *= (1.0 - 0.42 * shadow_t)
+                      g *= (1.0 - 0.42 * shadow_t)
+                      b *= (1.0 - 0.42 * shadow_t)
+                      if edge_t > 0.0:
+                          highlight = max(0.0, 1.0 - math.hypot(nx + 0.16, ny + 0.18) * 1.15) ** 1.8
+                          wr = 178.0 + highlight * 58.0
+                          wg = 14.0 + highlight * 36.0
+                          wb = 62.0 + highlight * 48.0
+                          r = r * (1.0 - edge_t) + wr * edge_t
+                          g = g * (1.0 - edge_t) + wg * edge_t
+                          b = b * (1.0 - edge_t) + wb * edge_t
+
+                  # Double champagne-rose hairline rings (#F6C6B8)
+                  ring_outer = max(0.0, 1.0 - abs(d - 0.605) / 0.011)
+                  ring_inner = max(0.0, 1.0 - abs(d - 0.540) / 0.006) * 0.72
+                  ring_a = max(ring_outer, ring_inner)
+                  if ring_a > 0.0:
+                      r = r * (1.0 - ring_a) + 246.0 * ring_a
+                      g = g * (1.0 - ring_a) + 198.0 * ring_a
+                      b = b * (1.0 - ring_a) + 184.0 * ring_a
+
+                  # Anti-aliased luminous blush-champagne sculpted heart
+                  hx = nx / 0.255
+                  hy = -(ny - 0.025) / 0.235
+                  val = (hx * hx + hy * hy - 1.0) ** 3 - (hx * hx) * (hy ** 3)
+                  if val < 0.09:
+                      heart_a = max(0.0, min(1.0, (0.04 - val) * 12.0))
+                      if heart_a > 0.0:
+                          sheen = max(0.0, min(1.0, 0.55 - ny * 0.65 - nx * 0.35))
+                          hr = 255.0
+                          hg = 232.0 + sheen * 16.0
+                          hb = 238.0 + sheen * 12.0
+                          r = r * (1.0 - heart_a) + hr * heart_a
+                          g = g * (1.0 - heart_a) + hg * heart_a
+                          b = b * (1.0 - heart_a) + hb * heart_a
+
+                  row.extend((int(max(0, min(255, r))), int(max(0, min(255, g))), int(max(0, min(255, b))), 255))
               rows.append(bytes(row))
           raw = b"".join(rows)
           def chunk(tag, data):

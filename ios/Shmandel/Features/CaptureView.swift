@@ -189,17 +189,18 @@ struct NativeCameraView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color(hex: 0x0C0206).ignoresSafeArea()
 
             if controller.permissionDenied {
                 VStack(spacing: 14) {
                     Image(systemName: "camera.fill")
                         .font(.system(size: 36))
-                        .foregroundColor(ShmandelColors.accent)
+                        .foregroundColor(ShmandelColors.accentGlow)
                     Text("Camera access is disabled in iOS Settings.")
-                        .foregroundColor(.white)
+                        .foregroundColor(ShmandelColors.onBackground)
                     Button("Close") { dismiss() }
-                        .foregroundColor(ShmandelColors.accent)
+                        .foregroundColor(ShmandelColors.champagneRose)
+                        .frame(minHeight: 44)
                 }
             } else {
                 CameraPreviewRepresentable(session: controller.session)
@@ -211,12 +212,14 @@ struct NativeCameraView: View {
                             dismiss()
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundColor(.white)
-                                .padding(12)
-                                .background(Color.black.opacity(0.45))
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(ShmandelColors.onBackground)
+                                .frame(width: 44, height: 44)
+                                .background(ShmandelColors.surface.opacity(0.76))
                                 .clipShape(Circle())
+                                .overlay(Circle().stroke(ShmandelColors.champagneRose.opacity(0.4), lineWidth: 0.9))
                         }
+                        .accessibilityLabel("Close camera")
                         Spacer()
                         if controller.position == .back {
                             Button {
@@ -224,11 +227,13 @@ struct NativeCameraView: View {
                             } label: {
                                 Image(systemName: flashIcon)
                                     .font(.system(size: 17, weight: .semibold))
-                                    .foregroundColor(controller.flashMode == .on ? ShmandelColors.accent : .white)
-                                    .padding(12)
-                                    .background(Color.black.opacity(0.45))
+                                    .foregroundColor(controller.flashMode == .on ? ShmandelColors.accentGlow : ShmandelColors.onBackground)
+                                    .frame(width: 44, height: 44)
+                                    .background(ShmandelColors.surface.opacity(0.76))
                                     .clipShape(Circle())
+                                    .overlay(Circle().stroke(ShmandelColors.champagneRose.opacity(0.4), lineWidth: 0.9))
                             }
+                            .accessibilityLabel("Cycle flash")
                         }
                     }
                     .padding(.horizontal, 20)
@@ -237,8 +242,7 @@ struct NativeCameraView: View {
                     Spacer()
 
                     HStack {
-                        Spacer()
-                            .frame(width: 52)
+                        Spacer().frame(width: 52)
                         Spacer()
                         Button {
                             controller.capturePhoto { image in
@@ -248,25 +252,28 @@ struct NativeCameraView: View {
                         } label: {
                             ZStack {
                                 Circle()
-                                    .stroke(Color.white, lineWidth: 4)
-                                    .frame(width: 76, height: 76)
+                                    .stroke(ShmandelColors.champagneRose, lineWidth: 3.5)
+                                    .frame(width: 78, height: 78)
                                 Circle()
-                                    .fill(controller.isCapturing ? ShmandelColors.accent : Color.white)
+                                    .fill(controller.isCapturing ? ShmandelColors.accent : ShmandelColors.satinPaper)
                                     .frame(width: 64, height: 64)
                             }
                         }
                         .disabled(controller.isCapturing)
+                        .accessibilityLabel("Take photo")
                         Spacer()
                         Button {
                             controller.flipCamera()
                         } label: {
                             Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundColor(.white)
-                                .frame(width: 52, height: 52)
-                                .background(Color.black.opacity(0.45))
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundColor(ShmandelColors.onBackground)
+                                .frame(width: 50, height: 50)
+                                .background(ShmandelColors.surface.opacity(0.76))
                                 .clipShape(Circle())
+                                .overlay(Circle().stroke(ShmandelColors.champagneRose.opacity(0.4), lineWidth: 0.9))
                         }
+                        .accessibilityLabel("Flip camera")
                     }
                     .padding(.horizontal, 28)
                     .padding(.bottom, 36)
@@ -330,82 +337,32 @@ struct CaptureView: View {
             ZStack {
                 if isSpicy {
                     RedRoomBackdrop()
-                    RedRoomVinesOverlay(intensity: 0.72, animated: true)
+                    RedRoomVinesOverlay(intensity: 0.78, animated: true)
                         .ignoresSafeArea()
                 } else {
                     LiquidBackdrop()
                 }
 
                 ScrollView {
-                    VStack(spacing: 16) {
-                        CaptureAdaptiveCard(isSpicy: isSpicy) {
-                            VStack(spacing: 14) {
-                                if let img = capturedImage {
-                                    ZStack(alignment: .topTrailing) {
-                                        AdaptiveAspectLayout(
-                                            aspectRatio: RelicImageCache.clampedRatio(for: img),
-                                            maxHeight: 420
-                                        ) {
-                                            GeometryReader { geo in
-                                                Image(uiImage: img)
-                                                    .resizable()
-                                                    .scaledToFill()
-                                                    .frame(width: geo.size.width, height: geo.size.height)
-                                                    .clipped()
-                                            }
-                                        }
-                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                        Button {
-                                            capturedImage = prepareUploadImage(img, mirrorHorizontally: true, maxDimension: 1440)
-                                        } label: {
-                                            Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right.fill")
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .foregroundColor(.white)
-                                                .padding(8)
-                                                .background(Color.black.opacity(0.55))
-                                                .clipShape(Circle())
-                                        }
-                                        .padding(10)
-                                    }
-                                } else {
-                                    VStack(spacing: 10) {
-                                        Image(systemName: isSpicy ? "flame.fill" : "camera.aperture")
-                                            .font(.system(size: 40))
-                                            .foregroundColor(isSpicy ? ShmandelColors.spicyAccent : ShmandelColors.accent)
-                                        Text(
-                                            relicId != nil
-                                                ? (isSpicy ? "Expose Red Room" : "Respond to Partner's Relic")
-                                                : (isSpicy ? "New Red Room Film" : "New Polaroid Relic")
-                                        )
-                                        .font(.system(size: 17, weight: .semibold))
-                                        .foregroundColor(ShmandelColors.onBackground)
-                                    }
-                                    .frame(height: 220)
-                                    .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 16) {
+                        if relicId != nil {
+                            CaptureAdaptiveCard(isSpicy: isSpicy) {
+                                HStack(spacing: 12) {
+                                    WaxSealBadge(
+                                        text: isSpicy ? "RED ROOM INVITE" : "OPENING HALF",
+                                        icon: isSpicy ? "flame.fill" : "heart.fill",
+                                        spicy: isSpicy
+                                    )
+                                    Text(
+                                        isSpicy
+                                            ? "They sealed a secret. Answer to unveil both."
+                                            : "Their half awaits yours to complete the keepsake."
+                                    )
+                                    .font(ShmandelTypography.caption)
+                                    .foregroundColor(isSpicy ? ShmandelColors.spicyTextMuted : ShmandelColors.champagneRose)
                                 }
-
-                                HStack(spacing: 10) {
-                                    GlassPillButton(title: "Camera", icon: "camera.fill") {
-                                        captionFocused = false
-                                        showCamera = true
-                                    }
-                                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                                        HStack(spacing: 6) {
-                                            Image(systemName: "photo.on.rectangle")
-                                                .font(.system(size: 13, weight: .medium))
-                                            Text("Library")
-                                                .font(.system(size: 13, weight: .semibold))
-                                        }
-                                        .foregroundColor(ShmandelColors.onBackground)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 10)
-                                        .background(ShmandelColors.surfaceVariant.opacity(0.85))
-                                        .clipShape(Capsule())
-                                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
-                                    }
-                                }
+                                .padding(14)
                             }
-                            .padding(16)
                         }
 
                         RedRoomToggleCard(
@@ -415,33 +372,167 @@ struct CaptureView: View {
                         )
 
                         CaptureAdaptiveCard(isSpicy: isSpicy) {
+                            VStack(spacing: 14) {
+                                if let img = capturedImage {
+                                    ZStack(alignment: .topTrailing) {
+                                        SatinPolaroidFrame(
+                                            caption: caption.isEmpty ? nil : caption,
+                                            dateText: isSpicy ? "AFTER DARK" : "TONIGHT",
+                                            spotName: (!isSpicy && attachLocation) ? "GPS Attached" : nil,
+                                            badgeText: isSpicy ? "RED ROOM" : nil,
+                                            isSpicy: isSpicy
+                                        ) {
+                                            AdaptiveAspectLayout(
+                                                aspectRatio: RelicImageCache.clampedRatio(for: img),
+                                                maxHeight: 380
+                                            ) {
+                                                GeometryReader { geo in
+                                                    Image(uiImage: img)
+                                                        .resizable()
+                                                        .scaledToFill()
+                                                        .frame(width: geo.size.width, height: geo.size.height)
+                                                        .clipped()
+                                                }
+                                            }
+                                        }
+
+                                        Button {
+                                            capturedImage = prepareUploadImage(img, mirrorHorizontally: true, maxDimension: 1440)
+                                        } label: {
+                                            Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right.fill")
+                                                .font(.system(size: 13, weight: .semibold))
+                                                .foregroundColor(ShmandelColors.onBackground)
+                                                .frame(width: 44, height: 44)
+                                                .background(ShmandelColors.surface.opacity(0.86))
+                                                .clipShape(Circle())
+                                                .overlay(Circle().stroke(ShmandelColors.champagneRose.opacity(0.45), lineWidth: 0.9))
+                                        }
+                                        .padding(14)
+                                        .accessibilityLabel("Mirror photo horizontally")
+                                    }
+                                } else {
+                                    VStack(spacing: 10) {
+                                        ZStack {
+                                            Circle()
+                                                .fill(
+                                                    (isSpicy ? ShmandelColors.spicyAccent : ShmandelColors.accent)
+                                                        .opacity(0.18)
+                                                )
+                                                .frame(width: 78, height: 78)
+                                            Circle()
+                                                .stroke(ShmandelColors.champagneRose.opacity(0.42), lineWidth: 1)
+                                                .frame(width: 78, height: 78)
+                                            Image(systemName: isSpicy ? "flame.fill" : "camera.aperture")
+                                                .font(.system(size: 32, weight: .semibold))
+                                                .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose)
+                                        }
+
+                                        Text(
+                                            relicId != nil
+                                                ? (isSpicy ? "Answer in the Red Room" : "Respond With Your Frame")
+                                                : (isSpicy ? "Whisper After Dark" : "Velvet & Candlelight")
+                                        )
+                                        .font(ShmandelTypography.editorialHeader(19))
+                                        .foregroundColor(ShmandelColors.onBackground)
+
+                                        Text(
+                                            isSpicy
+                                                ? "Heats up your vault with blurred preview & hold-to-unveil."
+                                                : "Your half stays double-blind until both frames meet."
+                                        )
+                                        .font(ShmandelTypography.caption)
+                                        .foregroundColor(isSpicy ? ShmandelColors.spicyTextMuted : ShmandelColors.onSurfaceMuted)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal, 12)
+                                    }
+                                    .frame(height: 220)
+                                    .frame(maxWidth: .infinity)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            .fill(
+                                                (isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surfaceVariant)
+                                                    .opacity(0.60)
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                                    .stroke(
+                                                        (isSpicy ? ShmandelColors.spicyOutline : ShmandelColors.champagneRose)
+                                                            .opacity(0.32),
+                                                        style: StrokeStyle(lineWidth: 1, dash: [6, 5])
+                                                    )
+                                            )
+                                    )
+                                }
+
+                                HStack(spacing: 10) {
+                                    GlassPillButton(title: "Camera", icon: "camera.fill") {
+                                        captionFocused = false
+                                        showCamera = true
+                                    }
+                                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                                        HStack(spacing: 7) {
+                                            Image(systemName: "photo.on.rectangle")
+                                                .font(.system(size: 13, weight: .semibold))
+                                            Text("Library")
+                                                .font(.system(size: 13, weight: .semibold))
+                                        }
+                                        .foregroundColor(ShmandelColors.onBackground)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 12)
+                                        .frame(minHeight: 46)
+                                        .background(Capsule().fill(ShmandelColors.surfaceElevated.opacity(0.90)))
+                                        .overlay(Capsule().stroke(ShmandelColors.champagneRose.opacity(0.32), lineWidth: 1))
+                                    }
+                                    .buttonStyle(ShmandelPressStyle())
+                                }
+                            }
+                            .padding(16)
+                        }
+
+                        CaptureAdaptiveCard(isSpicy: isSpicy) {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("CAPTION")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
-                                TextField("Add a memory note...", text: $caption)
+                                SectionEyebrow(
+                                    text: "Whispered Note",
+                                    icon: "quote.opening",
+                                    tint: isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose
+                                )
+
+                                TextField("Write a line for the back of the print...", text: $caption)
+                                    .font(ShmandelTypography.handwrittenCaption(15))
                                     .focused($captionFocused)
                                     .submitLabel(.done)
                                     .onSubmit { captionFocused = false }
                                     .foregroundColor(ShmandelColors.onBackground)
-                                    .padding(12)
-                                    .background(isSpicy ? ShmandelColors.spicySurfaceElevated.opacity(0.75) : ShmandelColors.surfaceVariant)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    .padding(14)
+                                    .background(
+                                        (isSpicy ? ShmandelColors.spicySurfaceElevated : ShmandelColors.surfaceElevated)
+                                            .opacity(0.85)
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .stroke(
+                                                (isSpicy ? ShmandelColors.spicyOutline : ShmandelColors.champagneRose)
+                                                    .opacity(0.30),
+                                                lineWidth: 0.9
+                                            )
+                                    )
 
                                 if isSpicy {
                                     HStack(spacing: 8) {
                                         Image(systemName: "location.slash.fill")
                                             .font(.system(size: 13))
                                             .foregroundColor(ShmandelColors.spicyAccentGlow)
-                                        Text("GPS pin disabled in Red Room")
-                                            .font(.system(size: 13))
-                                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                        Text("Location stripped · Kept off the map")
+                                            .font(ShmandelTypography.caption)
+                                            .foregroundColor(ShmandelColors.spicyTextMuted)
                                     }
+                                    .padding(.top, 2)
                                 } else {
-                                    Toggle("Attach GPS pin", isOn: $attachLocation)
+                                    Toggle("Attach our GPS spot pin", isOn: $attachLocation)
                                         .tint(ShmandelColors.accent)
                                         .foregroundColor(ShmandelColors.onBackground)
-                                        .font(.system(size: 14))
+                                        .font(ShmandelTypography.bodyMedium)
                                 }
                             }
                             .padding(16)
@@ -449,38 +540,22 @@ struct CaptureView: View {
 
                         if let errorText {
                             Text(errorText)
-                                .font(.system(size: 13))
-                                .foregroundColor(.red)
+                                .font(ShmandelTypography.caption)
+                                .foregroundColor(ShmandelColors.danger)
                         }
 
-                        if isSpicy {
-                            Button {
-                                captionFocused = false
-                                Task { await upload() }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "flame.fill")
-                                        .font(.system(size: 14, weight: .semibold))
-                                    Text(uploading ? "Developing..." : (relicId != nil ? "Reveal Red Room" : "Seal in Red Room"))
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .foregroundColor(ShmandelColors.spicyOnAccent)
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 12)
-                                .frame(maxWidth: .infinity)
-                                .background(ShmandelColors.spicyAccent.opacity((capturedImage == nil || uploading) ? 0.4 : 1.0))
-                                .clipShape(Capsule())
-                            }
-                            .disabled(capturedImage == nil || uploading)
-                        } else {
-                            AccentPillButton(
-                                title: uploading ? "Developing..." : "Upload Relic",
-                                icon: "arrow.up.circle.fill",
-                                disabled: capturedImage == nil || uploading
-                            ) {
-                                captionFocused = false
-                                Task { await upload() }
-                            }
+                        AccentPillButton(
+                            title: uploading
+                                ? "Developing..."
+                                : (isSpicy
+                                    ? (relicId != nil ? "Unveil Red Room Pair" : "Seal in Red Room")
+                                    : (relicId != nil ? "Expose Keepsake Pair" : "Seal Keepsake")),
+                            icon: isSpicy ? "flame.fill" : "heart.fill",
+                            disabled: capturedImage == nil || uploading,
+                            spicy: isSpicy
+                        ) {
+                            captionFocused = false
+                            Task { await upload() }
                         }
                     }
                     .padding(18)
@@ -491,7 +566,7 @@ struct CaptureView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.35), value: isSpicy)
-            .navigationTitle(isSpicy ? "Red Room" : "Darkroom")
+            .navigationTitle(isSpicy ? "Red Room" : "Boudoir Darkroom")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -499,12 +574,12 @@ struct CaptureView: View {
                         captionFocused = false
                         onCancel()
                     }
-                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    .foregroundColor(ShmandelColors.champagneRose)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { captionFocused = false }
-                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose)
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
@@ -621,39 +696,48 @@ private struct RedRoomToggleCard: View {
 
     var body: some View {
         CaptureAdaptiveCard(isSpicy: isSpicy) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Image(systemName: isSpicy ? "flame.fill" : "flame")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill((isSpicy ? ShmandelColors.spicyAccent : ShmandelColors.surfaceElevated).opacity(0.9))
+                            .frame(width: 40, height: 40)
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        (isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.champagneRose)
+                                            .opacity(0.45),
+                                        lineWidth: 0.9
+                                    )
+                            )
+                        Image(systemName: isSpicy ? "flame.fill" : "flame")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(isSpicy ? ShmandelColors.spicyOnAccent : ShmandelColors.champagneRose)
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Red Room")
-                            .font(.system(size: 15, weight: .bold))
+                        Text(isSpicy ? "Red Room Mode" : "Candlelight Mode")
+                            .font(ShmandelTypography.editorialHeader(16))
                             .foregroundColor(isSpicy ? ShmandelColors.spicyOnAccent : ShmandelColors.onBackground)
-                        Text("Blurred preview · Hold to reveal · No map pin")
-                            .font(.system(size: 12))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        Text(
+                            isSpicy
+                                ? "Silk veil · Hold to reveal · GPS stripped"
+                                : "Toggle on for private after-dark keepsakes"
+                        )
+                        .font(ShmandelTypography.caption)
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyTextMuted : ShmandelColors.onSurfaceMuted)
                     }
 
                     Spacer()
 
-                    Toggle("", isOn: $isSpicy)
+                    Toggle("Red Room Mode", isOn: $isSpicy)
                         .labelsHidden()
                         .tint(ShmandelColors.spicyAccent)
                         .disabled(lockedSpicy || disabled)
                 }
 
                 if lockedSpicy {
-                    Text("RED ROOM · MATCHING PARTNER")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.0)
-                        .foregroundColor(ShmandelColors.spicyAccentGlow)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(ShmandelColors.spicySurfaceElevated.opacity(0.9))
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(ShmandelColors.spicyOutline, lineWidth: 0.8))
+                    WaxSealBadge(text: "RED ROOM · ANSWERING PARTNER", icon: "lock.fill", spicy: true)
                 }
             }
             .padding(16)

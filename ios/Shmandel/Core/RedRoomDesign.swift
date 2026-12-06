@@ -1,77 +1,100 @@
 import SwiftUI
 
 struct RedRoomBackdrop: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let driftPhase = (t / 24.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
-            let flickerPhase = (t / 7.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
-
-            let zoom = 1.13 + 0.05 * sin(driftPhase)
-            let panX = 14.0 * cos(driftPhase)
-            let panY = 11.0 * sin(driftPhase * 0.5)
-            let crimsonPulse = 0.16 + 0.07 * sin(flickerPhase)
-
-            GeometryReader { geo in
-                ZStack {
-                    Color(hex: 0x090205)
-
-                    Image("bg_redroom")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .scaleEffect(zoom)
-                        .offset(x: panX, y: panY)
-                        .blur(radius: 10)
-                        .clipped()
-
-                    Canvas { context, size in
-                        context.fill(
-                            Path(CGRect(origin: .zero, size: size)),
-                            with: .linearGradient(
-                                Gradient(colors: [
-                                    ShmandelColors.spicySurface.opacity(0.56),
-                                    ShmandelColors.spicySurfaceElevated.opacity(0.38),
-                                    Color(hex: 0x090205).opacity(0.74)
-                                ]),
-                                startPoint: .zero,
-                                endPoint: CGPoint(x: 0, y: size.height)
-                            )
-                        )
-
-                        let c1 = CGPoint(
-                            x: size.width * (0.78 + 0.08 * cos(flickerPhase)),
-                            y: size.height * (0.20 + 0.05 * sin(driftPhase))
-                        )
-                        let r1 = size.width * 0.78
-                        context.fill(
-                            Path(ellipseIn: CGRect(x: c1.x - r1, y: c1.y - r1, width: r1 * 2, height: r1 * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [ShmandelColors.spicyAccent.opacity(crimsonPulse), .clear]),
-                                center: c1,
-                                startRadius: 0,
-                                endRadius: r1
-                            )
-                        )
-
-                        let c2 = CGPoint(
-                            x: size.width * (0.22 + 0.08 * sin(driftPhase)),
-                            y: size.height * (0.80 + 0.05 * cos(flickerPhase))
-                        )
-                        let r2 = size.width * 0.72
-                        context.fill(
-                            Path(ellipseIn: CGRect(x: c2.x - r2, y: c2.y - r2, width: r2 * 2, height: r2 * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [ShmandelColors.spicyAccentDeep.opacity(crimsonPulse * 1.15), .clear]),
-                                center: c2,
-                                startRadius: 0,
-                                endRadius: r2
-                            )
-                        )
-                    }
+        Group {
+            if reduceMotion {
+                backdropBody(driftPhase: 0, flickerPhase: 0)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    let driftPhase = (t / 22.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
+                    let flickerPhase = (t / 6.5).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
+                    backdropBody(driftPhase: driftPhase, flickerPhase: flickerPhase)
                 }
             }
-            .ignoresSafeArea()
+        }
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private func backdropBody(driftPhase: Double, flickerPhase: Double) -> some View {
+        let crimsonPulse = 0.24 + 0.08 * sin(flickerPhase)
+
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(hex: 0x26040D),
+                    ShmandelColors.spicySurface,
+                    Color(hex: 0x0B0104)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            Canvas { context, size in
+                let c1 = CGPoint(
+                    x: size.width * (0.78 + 0.07 * cos(flickerPhase)),
+                    y: size.height * (0.18 + 0.04 * sin(driftPhase))
+                )
+                let r1 = size.width * 0.86
+                context.fill(
+                    Path(ellipseIn: CGRect(x: c1.x - r1, y: c1.y - r1, width: r1 * 2, height: r1 * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            ShmandelColors.spicyAccent.opacity(crimsonPulse),
+                            ShmandelColors.spicyAccentGlow.opacity(crimsonPulse * 0.30),
+                            .clear
+                        ]),
+                        center: c1,
+                        startRadius: 0,
+                        endRadius: r1
+                    )
+                )
+
+                let c2 = CGPoint(
+                    x: size.width * (0.20 + 0.07 * sin(driftPhase)),
+                    y: size.height * (0.80 + 0.04 * cos(flickerPhase))
+                )
+                let r2 = size.width * 0.78
+                context.fill(
+                    Path(ellipseIn: CGRect(x: c2.x - r2, y: c2.y - r2, width: r2 * 2, height: r2 * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            ShmandelColors.spicyAccentDeep.opacity(crimsonPulse * 1.25),
+                            .clear
+                        ]),
+                        center: c2,
+                        startRadius: 0,
+                        endRadius: r2
+                    )
+                )
+
+                // Sheer crimson silk sweep across obsidian velvet
+                var drape = Path()
+                drape.move(to: CGPoint(x: -size.width * 0.1, y: size.height * 0.34))
+                drape.addCurve(
+                    to: CGPoint(x: size.width * 1.1, y: size.height * 0.66),
+                    control1: CGPoint(x: size.width * 0.34, y: size.height * 0.22),
+                    control2: CGPoint(x: size.width * 0.68, y: size.height * 0.74)
+                )
+                context.stroke(
+                    drape,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            .clear,
+                            ShmandelColors.spicyAccentGlow.opacity(0.08),
+                            ShmandelColors.spicyAccent.opacity(0.05),
+                            .clear
+                        ]),
+                        startPoint: CGPoint(x: 0, y: size.height * 0.3),
+                        endPoint: CGPoint(x: size.width, y: size.height * 0.7)
+                    ),
+                    style: StrokeStyle(lineWidth: 115, lineCap: .round)
+                )
+            }
         }
     }
 }
@@ -79,9 +102,10 @@ struct RedRoomBackdrop: View {
 struct RedRoomVinesOverlay: View {
     var intensity: Double = 1.0
     var animated: Bool = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if animated {
+        if animated && !reduceMotion {
             TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 let pulse = 0.80 + 0.20 * sin(t * 1.65)
@@ -587,32 +611,25 @@ struct RedRoomVinesOverlay: View {
 }
 
 struct RedRoomGlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 24
-    var tintAlpha: Double = 0.72
+    var cornerRadius: CGFloat = ShmandelRadius.card
+    var tintAlpha: Double = 0.84
     var vineIntensity: Double = 0.85
     var animated: Bool = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let inner = RoundedRectangle(cornerRadius: max(8, cornerRadius - 4), style: .continuous)
         content()
             .background(
                 ZStack {
                     shape.fill(ShmandelColors.spicySurface.opacity(tintAlpha))
-                    GeometryReader { geo in
-                        Image("redroom_seal_bg")
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
-                            .opacity(0.16)
-                    }
                     shape.fill(
                         LinearGradient(
                             colors: [
-                                ShmandelColors.spicyAccent.opacity(0.18),
-                                ShmandelColors.spicySurfaceElevated.opacity(0.24),
-                                Color.black.opacity(0.24)
+                                ShmandelColors.spicySurfaceElevated.opacity(0.68),
+                                ShmandelColors.spicyAccent.opacity(0.14),
+                                Color.black.opacity(0.32)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -624,19 +641,97 @@ struct RedRoomGlassCard<Content: View>: View {
             )
             .clipShape(shape)
             .overlay(
+                inner
+                    .stroke(ShmandelColors.spicyAccentGlow.opacity(0.18), lineWidth: 0.6)
+                    .padding(4)
+            )
+            .overlay(
                 shape.stroke(
                     LinearGradient(
                         colors: [
-                            ShmandelColors.spicyAccent.opacity(0.75),
-                            ShmandelColors.spicyAccentGlow.opacity(0.28),
-                            ShmandelColors.accent.opacity(0.32)
+                            ShmandelColors.spicyAccentGlow.opacity(0.72),
+                            ShmandelColors.spicyAccent.opacity(0.85),
+                            ShmandelColors.champagneRose.opacity(0.34)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 1.1
+                    lineWidth: 1.15
                 )
             )
+            .shadow(color: ShmandelColors.spicyAccent.opacity(0.24), radius: 14, x: 0, y: 7)
+    }
+}
+
+struct RedRoomSilkVeilOverlay: View {
+    var progress: CGFloat = 0
+    var subtitle: String = "Press & hold to unveil"
+    var compact: Bool = false
+
+    var body: some View {
+        let clamped = max(0, min(1, progress))
+        ZStack {
+            LinearGradient(
+                colors: [
+                    ShmandelColors.spicySurface.opacity(0.62),
+                    ShmandelColors.spicySurfaceElevated.opacity(0.46),
+                    Color.black.opacity(0.62)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // Diagonal sheer silk lace weave
+            Canvas { context, size in
+                let step: CGFloat = compact ? 16 : 22
+                var x: CGFloat = -size.height
+                while x < size.width + size.height {
+                    var p = Path()
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x + size.height, y: size.height))
+                    context.stroke(p, with: .color(ShmandelColors.spicyAccentGlow.opacity(0.08)), lineWidth: 0.7)
+                    x += step
+                }
+            }
+            .allowsHitTesting(false)
+
+            VStack(spacing: compact ? 6 : 10) {
+                ZStack {
+                    Circle()
+                        .fill(ShmandelColors.spicySurface.opacity(0.82))
+                        .frame(width: compact ? 44 : 64, height: compact ? 44 : 64)
+                    Circle()
+                        .stroke(ShmandelColors.spicyAccentGlow.opacity(0.28), lineWidth: compact ? 2.5 : 3)
+                        .frame(width: compact ? 44 : 64, height: compact ? 44 : 64)
+                    Circle()
+                        .trim(from: 0, to: max(0.04, clamped))
+                        .stroke(
+                            LinearGradient(
+                                colors: [ShmandelColors.champagneRose, ShmandelColors.spicyAccentGlow],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            style: StrokeStyle(lineWidth: compact ? 2.5 : 3.5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: compact ? 44 : 64, height: compact ? 44 : 64)
+
+                    Image(systemName: clamped > 0.02 ? "flame.fill" : "lock.fill")
+                        .font(.system(size: compact ? 15 : 22, weight: .semibold))
+                        .foregroundColor(ShmandelColors.champagneRose)
+                }
+
+                if !compact {
+                    Text(subtitle)
+                        .font(ShmandelTypography.handwrittenCaption(14))
+                        .foregroundColor(ShmandelColors.onBackground)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(ShmandelColors.spicySurface.opacity(0.86)))
+                        .overlay(Capsule().stroke(ShmandelColors.spicyAccentGlow.opacity(0.45), lineWidth: 0.9))
+                }
+            }
+        }
     }
 }
 
@@ -644,21 +739,47 @@ struct RedRoomPrivacyVeil: View {
     var body: some View {
         ZStack {
             RedRoomBackdrop()
-            RedRoomVinesOverlay(intensity: 0.95, animated: false)
+            RedRoomVinesOverlay(intensity: 0.92, animated: false)
                 .ignoresSafeArea()
-            VStack(spacing: 12) {
-                Image(systemName: "flame.fill")
-                    .font(.system(size: 36, weight: .semibold))
-                    .foregroundColor(ShmandelColors.spicyAccentGlow)
-                Text("RED ROOM · SEALED")
-                    .font(.system(size: 15, weight: .bold))
-                    .tracking(2.2)
-                    .foregroundColor(ShmandelColors.spicyOnAccent)
-                Text("Return to Shmandel to view")
-                    .font(.system(size: 12))
-                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .stroke(ShmandelColors.champagneRose.opacity(0.24), lineWidth: 1)
+                .padding(24)
+
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [ShmandelColors.spicyAccent, ShmandelColors.spicyAccentDeep],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 72, height: 72)
+                    Circle()
+                        .stroke(ShmandelColors.champagneRose.opacity(0.65), lineWidth: 1.2)
+                        .frame(width: 62, height: 62)
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundColor(ShmandelColors.spicyOnAccent)
+                }
+                .shadow(color: ShmandelColors.spicyAccent.opacity(0.48), radius: 18, x: 0, y: 8)
+
+                Text("Shmandel")
+                    .font(ShmandelTypography.scriptDisplay(32))
+                    .foregroundColor(ShmandelColors.onBackground)
+
+                Text("BEHIND CLOSED DOORS")
+                    .font(ShmandelTypography.silkEyebrow)
+                    .tracking(2.4)
+                    .foregroundColor(ShmandelColors.champagneRose)
+
+                Text("Return to unlock and view")
+                    .font(ShmandelTypography.handwrittenCaption(14))
+                    .foregroundColor(ShmandelColors.spicyTextMuted)
             }
-            .padding(24)
+            .padding(28)
         }
         .ignoresSafeArea()
     }

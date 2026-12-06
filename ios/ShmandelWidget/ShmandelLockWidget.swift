@@ -67,10 +67,10 @@ private struct LockCircularView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 1) {
-                    Image(systemName: "flame.fill")
+                    Image(systemName: "sparkles")
                         .font(.system(size: 16, weight: .semibold))
-                    Text("VOTE")
-                        .font(.system(size: 8.5, weight: .bold))
+                    Text("TONIGHT")
+                        .font(.system(size: 7.5, weight: .bold))
                 }
             }
 
@@ -78,7 +78,7 @@ private struct LockCircularView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 1) {
-                    Image(systemName: "sparkles")
+                    Image(systemName: "heart.fill")
                         .font(.system(size: 15, weight: .semibold))
                     Text("NEW")
                         .font(.system(size: 8.5, weight: .bold))
@@ -159,12 +159,12 @@ private struct LockRectangularView: View {
 
             case .partnerLocked, .unseenDraft, .draftActive:
                 HStack(spacing: 4) {
-                    Image(systemName: "flame.fill")
+                    Image(systemName: snap.draftPartnerLocked ? "lock.open.fill" : "sparkles")
                         .font(.system(size: 10, weight: .bold))
-                    Text(snap.draftPartnerLocked ? "FORGE · PARTNER LOCKED" : "FORGE · DRAFT OPEN")
+                    Text(snap.draftPartnerLocked ? "TONIGHT · PARTNER LOCKED" : "TONIGHT · OPEN")
                         .font(.system(size: 10, weight: .bold))
                 }
-                Text(snap.draftPartnerLocked ? "Partner locked in" : "Vote on spots")
+                Text(snap.draftPartnerLocked ? "Partner sealed choices" : "Rate secret spots")
                     .font(.system(size: 12.5, weight: .bold))
                     .lineLimit(1)
                 Text("\(snap.draftCandidates.count) spots ready")

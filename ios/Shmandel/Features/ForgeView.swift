@@ -15,6 +15,22 @@ struct ForgeView: View {
     }
 }
 
+private enum RendezvousEnvironment: String, CaseIterable {
+    case any = "ANY"
+    case indoor = "INDOOR"
+    case outdoor = "OUTDOOR"
+    case hybrid = "HYBRID"
+
+    var label: String {
+        switch self {
+        case .any: return "Any"
+        case .indoor: return "Intimate"
+        case .outdoor: return "Open Air"
+        case .hybrid: return "Both"
+        }
+    }
+}
+
 private struct ResolverScreenView: View {
     @ObservedObject var store: ShmandelStore
     @Binding var preselectedSpotId: String?
@@ -28,19 +44,26 @@ private struct ResolverScreenView: View {
     @State private var statusBanner: String?
     @State private var busy = false
 
+    private let suggestedVibes = ["Romantic", "Cozy", "After Dark", "Dimly Lit", "Rooftop"]
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Forge")
-                    .font(.system(size: 32, weight: .bold))
-                    .foregroundColor(ShmandelColors.onBackground)
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    SectionEyebrow(text: "Secret Rendezvous", icon: "sparkles", tint: ShmandelColors.champagneRose)
+                    Text("Tonight")
+                        .font(ShmandelTypography.scriptDisplay(36))
+                        .foregroundColor(ShmandelColors.onBackground)
+                }
+
+                EditorialDivider(tint: ShmandelColors.champagneRose, symbol: "heart.fill")
 
                 if let statusBanner {
-                    LiquidGlassCard(cornerRadius: 16, highlighted: true) {
+                    LiquidGlassCard(cornerRadius: 18, highlighted: true) {
                         Text(statusBanner)
-                            .font(.system(size: 13))
+                            .font(ShmandelTypography.bodyMedium)
                             .foregroundColor(ShmandelColors.onBackground)
-                            .padding(12)
+                            .padding(14)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -55,7 +78,7 @@ private struct ResolverScreenView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 12)
-            .padding(.bottom, 100)
+            .padding(.bottom, 108)
         }
         .onAppear {
             if let pre = preselectedSpotId {
@@ -75,61 +98,162 @@ private struct ResolverScreenView: View {
     }
 
     private var startDraftCard: some View {
-        LiquidGlassCard {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Double-Blind Draft")
-                    .font(.system(size: 18, weight: .semibold))
+        LiquidGlassCard(cornerRadius: 28, highlighted: true) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    WaxSealBadge(text: "DOUBLE-BLIND", icon: "lock.fill")
+                    Spacer()
+                    Image(systemName: "flame.fill")
+                        .foregroundColor(ShmandelColors.accentGlow)
+                }
+
+                Text("Woven behind velvet")
+                    .font(ShmandelTypography.editorialHeader(23))
                     .foregroundColor(ShmandelColors.onBackground)
-                Text("Both filter and vote in secret. Lock in to compute the intersection.")
-                    .font(.system(size: 13))
+
+                Text("Pick your mood, rate spots privately, and reveal tonight's itinerary only where your desires meet.")
+                    .font(ShmandelTypography.bodyMedium)
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
-                Toggle("Fog of War (hide future waypoints)", isOn: $fogOfWar)
-                    .tint(ShmandelColors.accent)
-                    .foregroundColor(ShmandelColors.onBackground)
-                AccentPillButton(title: busy ? "Starting..." : "Start Draft Session", icon: "wand.and.stars", disabled: busy) {
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle(isOn: $fogOfWar) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mystery trail (Fog of War)")
+                            .font(ShmandelTypography.bodyMedium)
+                            .foregroundColor(ShmandelColors.onBackground)
+                        Text("Keep future rendezvous stops veiled until you arrive")
+                            .font(ShmandelTypography.caption)
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    }
+                }
+                .tint(ShmandelColors.accent)
+
+                AccentPillButton(
+                    title: busy ? "Lighting Candles..." : "Spark Tonight",
+                    icon: "sparkles",
+                    disabled: busy
+                ) {
                     Task { await startDraft() }
                 }
             }
-            .padding(18)
+            .padding(20)
         }
     }
 
     private func draftFiltersCard(draft: DraftDTO) -> some View {
-        LiquidGlassCard {
-            VStack(alignment: .leading, spacing: 12) {
+        LiquidGlassCard(cornerRadius: 24) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("FILTERS")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(ShmandelColors.accent)
+                    SectionEyebrow(text: "Set the Mood", icon: "slider.horizontal.3")
                     Spacer()
-                    Text(draft.status)
-                        .font(.system(size: 11, weight: .bold))
+                    StatusBadgePill(
+                        text: draft.status,
+                        foreground: ShmandelColors.champagneRose,
+                        background: ShmandelColors.surfaceElevated,
+                        border: ShmandelColors.champagneRose.opacity(0.4)
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Indulgence")
+                        .font(ShmandelTypography.caption)
                         .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    HStack(spacing: 8) {
+                        ForEach(1...4, id: \.self) { level in
+                            let selected = maxBudget == level
+                            Button {
+                                maxBudget = level
+                            } label: {
+                                Text(String(repeating: "$", count: level))
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(
+                                        Capsule()
+                                            .fill(selected ? ShmandelColors.accent : ShmandelColors.surfaceElevated)
+                                    )
+                                    .overlay(
+                                        Capsule().stroke(
+                                            selected ? ShmandelColors.champagneRose.opacity(0.6) : ShmandelColors.outline.opacity(0.6),
+                                            lineWidth: 0.85
+                                        )
+                                    )
+                            }
+                            .buttonStyle(ShmandelPressStyle())
+                        }
+                    }
                 }
 
-                Stepper("Max Budget: \(String(repeating: "$", count: maxBudget))", value: $maxBudget, in: 1...4)
-                    .foregroundColor(ShmandelColors.onBackground)
-
-                HStack {
-                    Text("Radius: \(Int(maxRadiusKm)) km")
-                        .font(.system(size: 14))
-                        .foregroundColor(ShmandelColors.onBackground)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Radius")
+                            .font(ShmandelTypography.caption)
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        Spacer()
+                        Text("\(Int(maxRadiusKm)) km")
+                            .font(ShmandelTypography.filmDate)
+                            .foregroundColor(ShmandelColors.champagneRose)
+                    }
                     Slider(value: $maxRadiusKm, in: 1...50, step: 1)
-                        .tint(ShmandelColors.accent)
+                        .tint(ShmandelColors.accentGlow)
                 }
 
-                Picker("Environment", selection: Binding(
-                    get: { environment ?? "ANY" },
-                    set: { environment = $0 == "ANY" ? nil : $0 }
-                )) {
-                    Text("Any").tag("ANY")
-                    Text("Indoor").tag("INDOOR")
-                    Text("Outdoor").tag("OUTDOOR")
-                    Text("Hybrid").tag("HYBRID")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Setting")
+                        .font(ShmandelTypography.caption)
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    HStack(spacing: 6) {
+                        ForEach(RendezvousEnvironment.allCases, id: \.self) { envOpt in
+                            let current = environment ?? "ANY"
+                            let selected = current == envOpt.rawValue
+                            Button {
+                                environment = (envOpt == .any) ? nil : envOpt.rawValue
+                            } label: {
+                                Text(envOpt.label)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onSurfaceMuted)
+                                    .frame(maxWidth: .infinity, minHeight: 42)
+                                    .background(
+                                        Capsule()
+                                            .fill(selected ? ShmandelColors.accent : ShmandelColors.surfaceElevated)
+                                    )
+                                    .overlay(
+                                        Capsule().stroke(
+                                            selected ? ShmandelColors.champagneRose.opacity(0.6) : ShmandelColors.outline.opacity(0.6),
+                                            lineWidth: 0.8
+                                        )
+                                    )
+                            }
+                            .buttonStyle(ShmandelPressStyle())
+                        }
+                    }
                 }
-                .pickerStyle(.segmented)
 
-                GlassPillButton(title: "Apply Filters", icon: "slider.horizontal.3", disabled: busy) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(suggestedVibes, id: \.self) { tag in
+                            let selected = vibe.caseInsensitiveCompare(tag) == .orderedSame
+                            Button {
+                                vibe = selected ? "" : tag
+                            } label: {
+                                Text(tag)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.champagneRose)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 36)
+                                    .background(
+                                        Capsule().fill(selected ? ShmandelColors.accent : ShmandelColors.surfaceElevated.opacity(0.8))
+                                    )
+                                    .overlay(
+                                        Capsule().stroke(ShmandelColors.champagneRose.opacity(selected ? 0.7 : 0.25), lineWidth: 0.8)
+                                    )
+                            }
+                            .buttonStyle(ShmandelPressStyle())
+                        }
+                    }
+                }
+
+                GlassPillButton(title: "Refine Invitations", icon: "sparkles", disabled: busy) {
                     Task { await applyFilters(draftId: draft.id) }
                 }
             }
@@ -138,75 +262,148 @@ private struct ResolverScreenView: View {
     }
 
     private func candidatesSection(draft: DraftDTO) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("CANDIDATES (\(draft.candidates.count))")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(ShmandelColors.onSurfaceMuted)
+        VStack(alignment: .leading, spacing: 12) {
+            SectionEyebrow(
+                text: "Secret Invitations (\(draft.candidates.count))",
+                icon: "envelope.open.fill",
+                tint: ShmandelColors.champagneRose
+            )
 
             ForEach(draft.candidates) { spot in
                 let myVote = votes[spot.id]
-                LiquidGlassCard(cornerRadius: 18, highlighted: myVote == "SUPER") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(spot.title)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(ShmandelColors.onBackground)
+                LiquidGlassCard(cornerRadius: 22, highlighted: myVote == "SUPER") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(spot.title)
+                                    .font(ShmandelTypography.editorialHeader(18))
+                                    .foregroundColor(ShmandelColors.onBackground)
+                                Text("\(spot.category) · \(spot.environment) · \(spot.vibe)")
+                                    .font(ShmandelTypography.caption)
+                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                            }
                             Spacer()
-                            Text(String(repeating: "$", count: max(1, min(4, spot.budget))))
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(ShmandelColors.accent)
+                            StatusBadgePill(
+                                text: String(repeating: "$", count: max(1, min(4, spot.budget))),
+                                foreground: ShmandelColors.champagneRose,
+                                background: ShmandelColors.surfaceElevated,
+                                border: ShmandelColors.champagneRose.opacity(0.35)
+                            )
                         }
-                        Text("\(spot.category) • \(spot.environment) • \(spot.vibe)")
-                            .font(.system(size: 12))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
 
                         HStack(spacing: 8) {
-                            voteButton(draftId: draft.id, spotId: spot.id, kind: "NO", label: "Pass", current: myVote)
-                            voteButton(draftId: draft.id, spotId: spot.id, kind: "YES", label: "Yes", current: myVote)
-                            voteButton(draftId: draft.id, spotId: spot.id, kind: "SUPER", label: "Super", current: myVote)
+                            voteButton(
+                                draftId: draft.id,
+                                spotId: spot.id,
+                                kind: "NO",
+                                label: "Pass",
+                                icon: "xmark",
+                                current: myVote
+                            )
+                            voteButton(
+                                draftId: draft.id,
+                                spotId: spot.id,
+                                kind: "YES",
+                                label: "Tempted",
+                                icon: "heart.fill",
+                                current: myVote
+                            )
+                            voteButton(
+                                draftId: draft.id,
+                                spotId: spot.id,
+                                kind: "SUPER",
+                                label: "Crave",
+                                icon: "flame.fill",
+                                current: myVote
+                            )
                         }
                     }
-                    .padding(14)
+                    .padding(16)
                 }
             }
         }
     }
 
-    private func voteButton(draftId: String, spotId: String, kind: String, label: String, current: String?) -> some View {
+    private func voteButton(
+        draftId: String,
+        spotId: String,
+        kind: String,
+        label: String,
+        icon: String,
+        current: String?
+    ) -> some View {
         let selected = current == kind
+        let isSuper = kind == "SUPER"
+        let isPass = kind == "NO"
         return Button {
             Task { await vote(draftId: draftId, spotId: spotId, kind: kind) }
         } label: {
-            Text(label)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(selected ? ShmandelColors.onAccent : ShmandelColors.onBackground)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(selected ? ShmandelColors.accent : ShmandelColors.surfaceVariant)
-                .clipShape(Capsule())
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .bold))
+                Text(label)
+                    .font(.system(size: 12.5, weight: .semibold))
+            }
+            .foregroundColor(
+                selected
+                    ? ShmandelColors.onAccent
+                    : (isSuper ? ShmandelColors.champagneRose : ShmandelColors.onSurfaceMuted)
+            )
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(
+                Capsule()
+                    .fill(
+                        selected
+                            ? (isPass
+                                ? ShmandelColors.surfaceElevated
+                                : (isSuper ? ShmandelColors.spicyAccent : ShmandelColors.accent))
+                            : ShmandelColors.surfaceElevated.opacity(0.75)
+                    )
+            )
+            .overlay(
+                Capsule()
+                    .stroke(
+                        selected
+                            ? ShmandelColors.champagneRose.opacity(0.65)
+                            : ShmandelColors.outline.opacity(0.6),
+                        lineWidth: 0.9
+                    )
+            )
         }
+        .buttonStyle(ShmandelPressStyle())
     }
 
     private func lockCard(draft: DraftDTO) -> some View {
-        LiquidGlassCard(highlighted: draft.partnerLocked && !draft.myLocked) {
-            VStack(alignment: .leading, spacing: 10) {
+        LiquidGlassCard(cornerRadius: 24, highlighted: draft.partnerLocked && !draft.myLocked) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    WaxSealBadge(
+                        text: draft.partnerLocked ? "PARTNER SEALED" : "DOUBLE-BLIND SEAL",
+                        icon: "lock.fill",
+                        spicy: draft.partnerLocked && !draft.myLocked
+                    )
+                    Spacer()
+                }
+
                 Text(
                     draft.myLocked
-                        ? "You are locked in. Waiting for partner..."
-                        : (draft.partnerLocked ? "Partner locked in! Lock yours to reveal match." : "Ready to lock in your votes?")
+                        ? "Your desires are sealed. Waiting for your partner to lock in..."
+                        : (draft.partnerLocked
+                            ? "Your partner locked their choices! Seal yours now to reveal tonight's match."
+                            : "Your votes stay completely secret until both of you lock in.")
                 )
-                .font(.system(size: 14))
+                .font(ShmandelTypography.bodyMedium)
                 .foregroundColor(ShmandelColors.onBackground)
 
                 AccentPillButton(
-                    title: draft.myLocked ? "Locked In" : "Lock In Votes",
+                    title: draft.myLocked ? "Desires Sealed" : "Seal My Desires",
                     icon: "lock.fill",
                     disabled: draft.myLocked || busy
                 ) {
                     Task { await lockDraft(draftId: draft.id) }
                 }
             }
-            .padding(16)
+            .padding(18)
         }
     }
 
@@ -271,7 +468,7 @@ private struct ResolverScreenView: View {
                 preselectedSpotId = nil
                 await store.syncAll()
             } else {
-                statusBanner = "Locked in (\(res.status)). Waiting for partner."
+                statusBanner = "Sealed (\(res.status)). Waiting for partner."
                 await store.syncAll()
             }
         } catch {
@@ -290,78 +487,113 @@ private struct QuestScreenView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("Active Quest")
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundColor(ShmandelColors.onBackground)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        SectionEyebrow(text: "Active Rendezvous", icon: "heart.fill")
+                        Text(quest.title)
+                            .font(ShmandelTypography.scriptDisplay(30))
+                            .foregroundColor(ShmandelColors.onBackground)
+                    }
                     Spacer()
                     if quest.fogOfWar {
-                        Text("FOG")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(ShmandelColors.accent)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(ShmandelColors.surfaceVariant)
-                            .clipShape(Capsule())
+                        WaxSealBadge(text: "MYSTERY", icon: "eye.slash.fill")
                     }
                 }
 
-                LiquidGlassCard(highlighted: true) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(quest.title)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(ShmandelColors.onBackground)
-                        Text("Step \(min(quest.currentStep + 1, max(1, quest.waypoints.count))) of \(max(1, quest.waypoints.count)) • \(quest.status)")
-                            .font(.system(size: 13))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                LiquidGlassCard(cornerRadius: 26, highlighted: true) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Stop \(min(quest.currentStep + 1, max(1, quest.waypoints.count))) of \(max(1, quest.waypoints.count))")
+                                .font(ShmandelTypography.editorialHeader(17))
+                                .foregroundColor(ShmandelColors.onBackground)
+                            Spacer()
+                            StatusBadgePill(
+                                text: quest.status,
+                                foreground: ShmandelColors.champagneRose,
+                                background: ShmandelColors.surfaceElevated,
+                                border: ShmandelColors.champagneRose.opacity(0.45)
+                            )
+                        }
 
                         AccentPillButton(
-                            title: checkingIn ? "Checking GPS..." : "GPS Check-In (<150m)",
+                            title: checkingIn ? "Checking Proximity..." : "Arrive & Check In (<150m)",
                             icon: "location.fill",
                             disabled: checkingIn || quest.status == "COMPLETED"
                         ) {
                             Task { await performCheckin() }
                         }
 
-                        GlassPillButton(title: "Snap Quest Polaroid", icon: "camera.fill") {
+                        GlassPillButton(
+                            title: "Capture Rendezvous Keepsake",
+                            icon: "camera.aperture",
+                            foreground: ShmandelColors.champagneRose
+                        ) {
                             onSnapForQuest(quest.id)
                         }
                     }
-                    .padding(16)
+                    .padding(18)
                 }
 
                 if let feedback {
                     Text(feedback)
-                        .font(.system(size: 13))
-                        .foregroundColor(ShmandelColors.accent)
+                        .font(ShmandelTypography.bodyMedium)
+                        .foregroundColor(ShmandelColors.champagneRose)
                 }
 
-                ForEach(quest.waypoints) { wp in
-                    let isCurrent = wp.seq == quest.currentStep
-                    let isDone = wp.seq < quest.currentStep
-                    LiquidGlassCard(cornerRadius: 18, highlighted: isCurrent) {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: isDone ? "checkmark.circle.fill" : (isCurrent ? "mappin.circle.fill" : "lock.circle"))
-                                .foregroundColor(isDone || isCurrent ? ShmandelColors.accent : ShmandelColors.onSurfaceMuted)
-                                .font(.system(size: 20))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(wp.title)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(ShmandelColors.onBackground)
-                                Text(wp.clue)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionEyebrow(text: "Candlelit Trail", icon: "mappin.and.ellipse")
+
+                    ForEach(quest.waypoints) { wp in
+                        let isCurrent = wp.seq == quest.currentStep
+                        let isDone = wp.seq < quest.currentStep
+                        LiquidGlassCard(cornerRadius: 20, highlighted: isCurrent) {
+                            HStack(alignment: .top, spacing: 12) {
+                                ZStack {
+                                    Circle()
+                                        .fill(
+                                            isCurrent
+                                                ? ShmandelColors.accent
+                                                : (isDone ? ShmandelColors.surfaceElevated : ShmandelColors.surfaceVariant)
+                                        )
+                                        .frame(width: 34, height: 34)
+                                        .overlay(
+                                            Circle().stroke(
+                                                (isCurrent || isDone)
+                                                    ? ShmandelColors.champagneRose.opacity(0.75)
+                                                    : ShmandelColors.outline,
+                                                lineWidth: 1
+                                            )
+                                        )
+                                    Image(systemName: isDone ? "checkmark" : (isCurrent ? "heart.fill" : "lock.fill"))
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundColor(
+                                            isCurrent
+                                                ? ShmandelColors.onAccent
+                                                : (isDone ? ShmandelColors.champagneRose : ShmandelColors.onSurfaceMuted)
+                                        )
+                                }
+
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(wp.title)
+                                        .font(ShmandelTypography.editorialHeader(16))
+                                        .foregroundColor(ShmandelColors.onBackground)
+                                    Text(wp.clue)
+                                        .font(ShmandelTypography.handwrittenCaption(14))
+                                        .foregroundColor(
+                                            isCurrent ? ShmandelColors.champagneRose : ShmandelColors.onSurfaceMuted
+                                        )
+                                }
+                                Spacer()
                             }
-                            Spacer()
+                            .padding(14)
                         }
-                        .padding(14)
                     }
                 }
             }
             .padding(.horizontal, 18)
             .padding(.top, 12)
-            .padding(.bottom, 100)
+            .padding(.bottom, 108)
         }
         .onAppear {
             ShmandelShared.markQuestSeen(id: quest.id, step: quest.currentStep)
@@ -381,7 +613,7 @@ private struct QuestScreenView: View {
             let coord = try await store.location.requestOneShotLocation()
             let updated = try await store.api.checkinQuest(questId: quest.id, lat: coord.latitude, lng: coord.longitude)
             store.activeQuest = updated
-            feedback = updated.status == "COMPLETED" ? "Quest completed!" : "Checked in! Next waypoint unlocked."
+            feedback = updated.status == "COMPLETED" ? "Rendezvous complete!" : "Checked in! Next secret unlocked."
             await store.syncWidgetSnapshot()
         } catch {
             feedback = error.localizedDescription

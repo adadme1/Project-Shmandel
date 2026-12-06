@@ -4,8 +4,15 @@ import WidgetKit
 
 enum WidgetSyncRunner {
     @discardableResult
-    static func syncFromBackend(feedbackOnSuccess: String? = nil) async -> Bool {
-        let creds = ShmandelShared.loadCredentials()
+    static func syncFromBackend(
+        overrideBaseURL: String? = nil,
+        overrideToken: String? = nil,
+        feedbackOnSuccess: String? = nil
+    ) async -> Bool {
+        let creds = ShmandelShared.loadCredentials(
+            overrideBaseURL: overrideBaseURL,
+            overrideToken: overrideToken
+        )
         let api = ApiClient(baseURL: creds.baseURL, token: creds.token)
         do {
             async let meReq = api.me()
@@ -18,6 +25,9 @@ enum WidgetSyncRunner {
             let quest = try await questReq
             let draft = try await draftReq
 
+            ShmandelShared.lastSyncError = nil
+            ShmandelShared.seedInitialSeenRelicsIfNeeded(relics)
+
             let snapshot = WidgetSnapshot.build(
                 me: me,
                 relics: relics,
@@ -25,7 +35,14 @@ enum WidgetSyncRunner {
                 activeDraft: draft
             )
             WidgetSnapshotStore.saveSnapshot(snapshot)
-            await WidgetSnapshotStore.syncAllRelicThumbs(relics: snapshot.recentRelics, api: api)
+
+            let priorityRelicId = snapshot.selectedRelic(index: ShmandelShared.pulseRelicIndex)?.id
+                ?? snapshot.recentRelics.first?.id
+            await WidgetSnapshotStore.syncRelicThumbs(
+                relics: snapshot.recentRelics,
+                priorityRelicId: priorityRelicId,
+                api: api
+            )
             await NotificationManager.shared.processUpdate(
                 me: me,
                 relics: relics,
@@ -37,7 +54,11 @@ enum WidgetSyncRunner {
             }
             WidgetCenter.shared.reloadAllTimelines()
             return true
+        } catch let ApiError.httpStatus(code, _) where code == 401 || code == 403 {
+            ShmandelShared.lastSyncError = "401 · Edit Widget token"
+            return false
         } catch {
+            ShmandelShared.lastSyncError = "Offline"
             return false
         }
     }
@@ -45,7 +66,7 @@ enum WidgetSyncRunner {
 
 struct RefreshShmandelWidgetIntent: AppIntent {
     static var title: LocalizedStringResource = "Refresh Shmandel Widget"
-    static var description = IntentDescription("Syncs your latest Darkroom, Quest, and Codex state.")
+    static var description = IntentDescription("Syncs your latest Darkroom, Quest, Forge, and Codex state.")
     static var openAppWhenRun: Bool = false
 
     init() {}
@@ -53,7 +74,86 @@ struct RefreshShmandelWidgetIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let ok = await WidgetSyncRunner.syncFromBackend(feedbackOnSuccess: "Synced")
         if !ok {
-            ShmandelShared.setActionFeedback("Offline")
+            ShmandelShared.setActionFeedback(ShmandelShared.lastSyncError ?? "Offline")
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        return .result()
+    }
+}
+
+struct SwitchWidgetModeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Switch Widget View Mode"
+    static var description = IntentDescription("Switches between Auto adaptive priority, Photos, and Forge.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Mode")
+    var mode: String
+
+    init() {
+        self.mode = "auto"
+    }
+
+    init(mode: String) {
+        self.mode = mode
+    }
+
+    func perform() async throws -> some IntentResult {
+        ShmandelShared.pulseViewMode = mode
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+struct MarkWidgetItemSeenIntent: AppIntent {
+    static var title: LocalizedStringResource = "Mark Item Seen"
+    static var description = IntentDescription("Marks the current unseen item as seen so the next item rises.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Kind")
+    var kind: String
+
+    @Parameter(title: "Item ID")
+    var itemId: String
+
+    @Parameter(title: "Step")
+    var step: Int
+
+    @Parameter(title: "Status")
+    var status: String
+
+    @Parameter(title: "Partner Locked")
+    var partnerLocked: Bool
+
+    init() {
+        self.kind = "relic"
+        self.itemId = ""
+        self.step = 0
+        self.status = ""
+        self.partnerLocked = false
+    }
+
+    init(kind: String, itemId: String, step: Int = 0, status: String = "", partnerLocked: Bool = false) {
+        self.kind = kind
+        self.itemId = itemId
+        self.step = step
+        self.status = status
+        self.partnerLocked = partnerLocked
+    }
+
+    func perform() async throws -> some IntentResult {
+        switch kind {
+        case "relic":
+            ShmandelShared.markRelicSeen(itemId)
+        case "quest":
+            ShmandelShared.markQuestSeen(id: itemId, step: step)
+        case "draft":
+            ShmandelShared.markDraftSeen(id: itemId, status: status, partnerLocked: partnerLocked)
+        default:
+            break
+        }
+        let ok = await WidgetSyncRunner.syncFromBackend(feedbackOnSuccess: "Marked seen")
+        if !ok {
+            ShmandelShared.setActionFeedback("Marked seen")
             WidgetCenter.shared.reloadAllTimelines()
         }
         return .result()
@@ -82,14 +182,31 @@ struct CycleRelicIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let count = max(1, WidgetSnapshotStore.loadSnapshot()?.recentRelics.count ?? 0)
+        let snapshot = WidgetSnapshotStore.loadSnapshot()
+        let count = max(1, snapshot?.recentRelics.count ?? 0)
+        let nextIndex: Int
         if target == "polaroid" {
             let current = ShmandelShared.polaroidRelicIndex
-            ShmandelShared.polaroidRelicIndex = ((current + step) % count + count) % count
+            nextIndex = ((current + step) % count + count) % count
+            ShmandelShared.polaroidRelicIndex = nextIndex
         } else {
             let current = ShmandelShared.pulseRelicIndex
-            ShmandelShared.pulseRelicIndex = ((current + step) % count + count) % count
+            nextIndex = ((current + step) % count + count) % count
+            ShmandelShared.pulseRelicIndex = nextIndex
         }
+
+        if let relic = snapshot?.selectedRelic(index: nextIndex),
+           (!WidgetSnapshotStore.hasThumb(relicId: relic.id, slot: "u1") ||
+            !WidgetSnapshotStore.hasThumb(relicId: relic.id, slot: "u2")) {
+            let creds = ShmandelShared.loadCredentials()
+            let api = ApiClient(baseURL: creds.baseURL, token: creds.token)
+            await WidgetSnapshotStore.syncRelicThumbs(
+                relics: snapshot?.recentRelics ?? [relic],
+                priorityRelicId: relic.id,
+                api: api
+            )
+        }
+
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }

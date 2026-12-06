@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct ForgeView: View {
     @ObservedObject var store: ShmandelStore
@@ -59,6 +60,16 @@ private struct ResolverScreenView: View {
         .onAppear {
             if let pre = preselectedSpotId {
                 votes[pre] = "SUPER"
+            }
+            if let d = store.activeDraft {
+                ShmandelShared.markDraftSeen(id: d.id, status: d.status, partnerLocked: d.partnerLocked)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
+        .onChange(of: store.activeDraft?.partnerLocked) { _ in
+            if let d = store.activeDraft {
+                ShmandelShared.markDraftSeen(id: d.id, status: d.status, partnerLocked: d.partnerLocked)
+                WidgetCenter.shared.reloadAllTimelines()
             }
         }
     }
@@ -351,6 +362,14 @@ private struct QuestScreenView: View {
             .padding(.horizontal, 18)
             .padding(.top, 12)
             .padding(.bottom, 100)
+        }
+        .onAppear {
+            ShmandelShared.markQuestSeen(id: quest.id, step: quest.currentStep)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        .onChange(of: quest.currentStep) { step in
+            ShmandelShared.markQuestSeen(id: quest.id, step: step)
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 

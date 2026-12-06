@@ -1,13 +1,18 @@
 import Foundation
+import ImageIO
+import Security
 import UIKit
 
 enum ShmandelShared {
-    static let appGroupId = "group.com.shmandel.app"
+    static let defaultAppGroupId = "group.com.shmandel.app"
     static let baseURLKey = "shmandel_base_url"
     static let authTokenKey = "shmandel_auth_token"
     static let defaultBaseURL = "https://app.yassuo.uk"
     static let defaultToken = "dev-token-u1"
 
+    private static let widgetOverrideBaseURLKey = "widget_override_base_url"
+    private static let widgetOverrideTokenKey = "widget_override_token"
+    private static let pulseViewModeKey = "widget_pulse_view_mode"
     private static let pulseRelicIndexKey = "widget_pulse_relic_index"
     private static let polaroidRelicIndexKey = "widget_polaroid_relic_index"
     private static let polaroidFrameModeKey = "widget_polaroid_frame_mode"
@@ -17,29 +22,177 @@ enum ShmandelShared {
     private static let votedSpotIdsKey = "widget_voted_spot_ids"
     private static let actionFeedbackKey = "widget_action_feedback"
     private static let actionFeedbackTsKey = "widget_action_feedback_ts"
+    private static let seenRelicsKey = "widget_seen_relic_ids"
+    private static let seenQuestsKey = "widget_seen_quest_keys"
+    private static let seenDraftsKey = "widget_seen_draft_keys"
+    private static let seenSeededKey = "widget_seen_seeded"
+    private static let lastSyncErrorKey = "widget_last_sync_error"
 
     static let notifDarkroomKey = "notif_darkroom_enabled"
     static let notifForgeKey = "notif_forge_enabled"
     static let notifCodexKey = "notif_codex_enabled"
 
+    private static let keychainService = "com.shmandel.credentials"
+
+    // MARK: - Provisioning & 3-Tier Sideloadly Storage Bridge
+
+    private static let provisioningEntitlements: [String: Any] = {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let startToken = "<?xml".data(using: .utf8),
+              let endToken = "</plist>".data(using: .utf8),
+              let startRange = data.range(of: startToken),
+              let endRange = data.range(of: endToken, in: startRange.lowerBound..<data.endIndex) else {
+            return [:]
+        }
+        let plistData = data.subdata(in: startRange.lowerBound..<endRange.upperBound)
+        let parsed = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil)
+        let dict = parsed as? [String: Any] ?? [:]
+        return (dict["Entitlements"] as? [String: Any]) ?? [:]
+    }()
+
+    static let resolvedAppGroupId: String? = {
+        var candidates: [String] = []
+        if let provisioned = provisioningEntitlements["com.apple.security.application-groups"] as? [String] {
+            candidates.append(contentsOf: provisioned)
+        }
+        if let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
+            let hostBundleId = bundleId.hasSuffix(".widget")
+                ? String(bundleId.dropLast(".widget".count))
+                : bundleId
+            candidates.append("group.\(hostBundleId)")
+        }
+        candidates.append(defaultAppGroupId)
+
+        var seen = Set<String>()
+        for candidate in candidates where !candidate.isEmpty && seen.insert(candidate).inserted {
+            if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: candidate) != nil {
+                return candidate
+            }
+        }
+        return nil
+    }()
+
+    private static var keychainAccessGroup: String? {
+        guard let groups = provisioningEntitlements["keychain-access-groups"] as? [String] else {
+            return nil
+        }
+        return groups.first { !$0.isEmpty && !$0.hasSuffix("*") }
+    }
+
     static var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroupId) ?? .standard
+        if let id = resolvedAppGroupId, let suite = UserDefaults(suiteName: id) {
+            return suite
+        }
+        return .standard
     }
 
     static var containerURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId)
+        resolvedAppGroupId.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
     }
 
-    static func loadCredentials() -> (baseURL: String, token: String) {
-        let rawSaved = defaults.string(forKey: baseURLKey)
-            ?? UserDefaults.standard.string(forKey: baseURLKey)
-        let savedURL = (rawSaved == nil || rawSaved == "http://192.168.1.100:8088")
-            ? defaultBaseURL
-            : rawSaved!
-        let savedToken = defaults.string(forKey: authTokenKey)
-            ?? UserDefaults.standard.string(forKey: authTokenKey)
+    static var appGroupStatusLabel: String {
+        if let id = resolvedAppGroupId {
+            return "Shared (\(id))"
+        }
+        return "Standalone (Free Sideload)"
+    }
+
+    // MARK: - Keychain Bridge
+
+    private static func saveKeychainValue(_ value: String, account: String) {
+        guard let data = value.data(using: .utf8) else { return }
+
+        func upsert(accessGroup: String?) -> OSStatus {
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: keychainService,
+                kSecAttrAccount as String: account
+            ]
+            if let accessGroup {
+                query[kSecAttrAccessGroup as String] = accessGroup
+            }
+            SecItemDelete(query as CFDictionary)
+            var item = query
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            return SecItemAdd(item as CFDictionary, nil)
+        }
+
+        if let group = keychainAccessGroup {
+            let status = upsert(accessGroup: group)
+            if status == errSecSuccess { return }
+        }
+        _ = upsert(accessGroup: nil)
+    }
+
+    private static func loadKeychainValue(account: String) -> String? {
+        func fetch(accessGroup: String?) -> String? {
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: keychainService,
+                kSecAttrAccount as String: account,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            if let accessGroup {
+                query[kSecAttrAccessGroup as String] = accessGroup
+            }
+            var result: AnyObject?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            guard status == errSecSuccess,
+                  let data = result as? Data,
+                  let text = String(data: data, encoding: .utf8),
+                  !text.isEmpty else {
+                return nil
+            }
+            return text
+        }
+
+        if let group = keychainAccessGroup, let val = fetch(accessGroup: group) {
+            return val
+        }
+        return fetch(accessGroup: nil)
+    }
+
+    // MARK: - Credentials
+
+    static func saveWidgetOverride(baseURL: String, token: String) {
+        let trimmedURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedURL.isEmpty {
+            defaults.set(trimmedURL, forKey: widgetOverrideBaseURLKey)
+        }
+        if !trimmedToken.isEmpty {
+            defaults.set(trimmedToken, forKey: widgetOverrideTokenKey)
+        }
+    }
+
+    static func loadCredentials(overrideBaseURL: String? = nil, overrideToken: String? = nil) -> (baseURL: String, token: String) {
+        func clean(_ s: String?) -> String? {
+            guard let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
+            return s
+        }
+        func validURL(_ s: String?) -> String? {
+            guard let s = clean(s), s != "http://192.168.1.100:8088" else { return nil }
+            return s
+        }
+
+        let resolvedURL = validURL(overrideBaseURL)
+            ?? validURL(defaults.string(forKey: widgetOverrideBaseURLKey))
+            ?? validURL(defaults.string(forKey: baseURLKey))
+            ?? validURL(loadKeychainValue(account: "baseURL"))
+            ?? validURL(UserDefaults.standard.string(forKey: baseURLKey))
+            ?? defaultBaseURL
+
+        let resolvedToken = clean(overrideToken)
+            ?? clean(defaults.string(forKey: widgetOverrideTokenKey))
+            ?? clean(defaults.string(forKey: authTokenKey))
+            ?? clean(loadKeychainValue(account: "authToken"))
+            ?? clean(UserDefaults.standard.string(forKey: authTokenKey))
             ?? defaultToken
-        return (savedURL, savedToken)
+
+        return (resolvedURL, resolvedToken)
     }
 
     static func saveCredentials(baseURL: String, token: String) {
@@ -47,9 +200,22 @@ enum ShmandelShared {
         defaults.set(token, forKey: authTokenKey)
         UserDefaults.standard.set(baseURL, forKey: baseURLKey)
         UserDefaults.standard.set(token, forKey: authTokenKey)
+        saveKeychainValue(baseURL, account: "baseURL")
+        saveKeychainValue(token, account: "authToken")
     }
 
     // MARK: - Interactive Widget State
+
+    static var pulseViewMode: String {
+        get {
+            let v = defaults.string(forKey: pulseViewModeKey) ?? "auto"
+            return (v == "photos" || v == "forge") ? v : "auto"
+        }
+        set {
+            let normalized = (newValue == "photos" || newValue == "forge") ? newValue : "auto"
+            defaults.set(normalized, forKey: pulseViewModeKey)
+        }
+    }
 
     static var pulseRelicIndex: Int {
         get { max(0, defaults.integer(forKey: pulseRelicIndexKey)) }
@@ -96,8 +262,7 @@ enum ShmandelShared {
         guard defaults.string(forKey: votedDraftIdKey) == draftId else {
             return []
         }
-        let arr = defaults.stringArray(forKey: votedSpotIdsKey) ?? []
-        return Set(arr)
+        return Set(defaults.stringArray(forKey: votedSpotIdsKey) ?? [])
     }
 
     static func recordVote(draftId: String, spotId: String) {
@@ -117,6 +282,90 @@ enum ShmandelShared {
         let ts = defaults.double(forKey: actionFeedbackTsKey)
         guard Date().timeIntervalSince1970 - ts <= 6.0 else { return nil }
         return msg
+    }
+
+    static var lastSyncError: String? {
+        get {
+            let raw = defaults.string(forKey: lastSyncErrorKey)
+            return (raw?.isEmpty == false) ? raw : nil
+        }
+        set {
+            if let newValue, !newValue.isEmpty {
+                defaults.set(newValue, forKey: lastSyncErrorKey)
+            } else {
+                defaults.removeObject(forKey: lastSyncErrorKey)
+            }
+        }
+    }
+
+    // MARK: - Unseen Tracking
+
+    static var seenRelicIds: Set<String> {
+        Set(defaults.stringArray(forKey: seenRelicsKey) ?? [])
+    }
+
+    static func isRelicSeen(_ id: String) -> Bool {
+        seenRelicIds.contains(id)
+    }
+
+    static func markRelicSeen(_ id: String) {
+        guard !id.isEmpty else { return }
+        var arr = defaults.stringArray(forKey: seenRelicsKey) ?? []
+        if !arr.contains(id) {
+            arr.append(id)
+            if arr.count > 200 {
+                arr = Array(arr.suffix(200))
+            }
+            defaults.set(arr, forKey: seenRelicsKey)
+        }
+    }
+
+    static func seedInitialSeenRelicsIfNeeded(_ relics: [RelicDTO]) {
+        guard !defaults.bool(forKey: seenSeededKey) else { return }
+        defaults.set(true, forKey: seenSeededKey)
+        let now = Date()
+        var seeded: [String] = []
+        for relic in relics where relic.status == "CRYSTALLIZED" {
+            if let crys = WidgetSnapshotStore.parseISO8601(relic.crystallizedAt ?? relic.createdAt),
+               now.timeIntervalSince(crys) >= 86400 {
+                seeded.append(relic.id)
+            }
+        }
+        if !seeded.isEmpty {
+            defaults.set(Array(seeded.prefix(200)), forKey: seenRelicsKey)
+        }
+    }
+
+    static func isQuestSeen(id: String, step: Int) -> Bool {
+        let key = "\(id):\(step)"
+        return (defaults.stringArray(forKey: seenQuestsKey) ?? []).contains(key)
+    }
+
+    static func markQuestSeen(id: String, step: Int) {
+        guard !id.isEmpty else { return }
+        let key = "\(id):\(step)"
+        var arr = defaults.stringArray(forKey: seenQuestsKey) ?? []
+        if !arr.contains(key) {
+            arr.append(key)
+            if arr.count > 100 { arr = Array(arr.suffix(100)) }
+            defaults.set(arr, forKey: seenQuestsKey)
+        }
+    }
+
+    static func isDraftSeen(id: String, status: String, partnerLocked: Bool) -> Bool {
+        let key = "\(id):\(status):\(partnerLocked)"
+        return (defaults.stringArray(forKey: seenDraftsKey) ?? []).contains(key)
+    }
+
+    static func markDraftSeen(id: String, status: String, partnerLocked: Bool) {
+        guard !id.isEmpty else { return }
+        let key = "\(id):\(status):\(partnerLocked)"
+        var arr = defaults.stringArray(forKey: seenDraftsKey) ?? []
+        if !arr.contains(key) {
+            arr.append(key)
+            if arr.count > 100 { arr = Array(arr.suffix(100)) }
+            defaults.set(arr, forKey: seenDraftsKey)
+        }
     }
 
     // MARK: - Notification Preferences (default true)
@@ -139,8 +388,12 @@ enum ShmandelShared {
 
 enum WidgetPriorityState: String, Codable {
     case unexposedPending
-    case questActive
+    case unseenRelic
     case partnerLocked
+    case unseenQuest
+    case unseenDraft
+    case questActive
+    case draftActive
     case latestRelic
     case empty
 }
@@ -185,12 +438,18 @@ struct WidgetSnapshot: Codable, Equatable {
     let questTotalSteps: Int
     let questUnlockedWaypoints: [WidgetWaypointItem]
     let draftId: String?
+    let draftStatus: String?
     let draftFogOfWar: Bool
     let draftPartnerLocked: Bool
     let draftMyLocked: Bool
     let draftCandidates: [WidgetSpotItem]
     let recentRelics: [WidgetRelicItem]
     let totalRelicCount: Int
+    let hasUnseenRelic: Bool
+    let unseenRelicCount: Int
+    let hasUnseenQuest: Bool
+    let hasUnseenDraft: Bool
+    let syncError: String?
     let caption: String?
     let u1ThumbFilename: String?
     let u2ThumbFilename: String?
@@ -209,17 +468,27 @@ struct WidgetSnapshot: Codable, Equatable {
         questTotalSteps: 1,
         questUnlockedWaypoints: [],
         draftId: nil,
+        draftStatus: nil,
         draftFogOfWar: false,
         draftPartnerLocked: false,
         draftMyLocked: false,
         draftCandidates: [],
         recentRelics: [],
         totalRelicCount: 0,
+        hasUnseenRelic: false,
+        unseenRelicCount: 0,
+        hasUnseenQuest: false,
+        hasUnseenDraft: false,
+        syncError: ShmandelShared.lastSyncError,
         caption: nil,
         u1ThumbFilename: nil,
         u2ThumbFilename: nil,
         updatedAt: Date()
     )
+
+    var hasAnythingUnseen: Bool {
+        state == .unexposedPending || hasUnseenRelic || hasUnseenQuest || hasUnseenDraft || draftPartnerLocked
+    }
 
     func clampedIndex(_ index: Int) -> Int {
         guard !recentRelics.isEmpty else { return 0 }
@@ -264,6 +533,10 @@ struct WidgetSnapshot: Codable, Equatable {
                 crystallizedAt: crysDate
             )
         }
+
+        let unseenRelicCount = crystallizedSorted.filter { !ShmandelShared.isRelicSeen($0.id) }.count
+        let unseenNewestRelic = recentRelics.first { !ShmandelShared.isRelicSeen($0.id) }
+        let hasUnseenRelic = unseenRelicCount > 0
 
         let waitingPartnerCount = relics.filter { relic in
             guard relic.status == "DEVELOPING" else { return false }
@@ -314,6 +587,18 @@ struct WidgetSnapshot: Codable, Equatable {
             return trimmed.isEmpty ? "Tap to open active quest & check in" : trimmed
         }()
 
+        let hasUnseenQuest: Bool = {
+            guard let q = activeQuest, questIsActive else { return false }
+            return !ShmandelShared.isQuestSeen(id: q.id, step: q.currentStep)
+        }()
+
+        let hasUnseenDraft: Bool = {
+            guard let d = activeDraft, draftIsOpen, !d.myLocked else { return false }
+            let votedIds = ShmandelShared.votedSpotIds(for: d.id)
+            let hasUnvoted = draftCandidates.contains { !votedIds.contains($0.id) }
+            return !ShmandelShared.isDraftSeen(id: d.id, status: d.status, partnerLocked: d.partnerLocked) || hasUnvoted
+        }()
+
         // Priority 1: Active DEVELOPING relic where partner uploaded and caller has NOT
         let pendingUnexposed = relics.first { relic in
             guard relic.status == "DEVELOPING" else { return false }
@@ -329,16 +614,33 @@ struct WidgetSnapshot: Codable, Equatable {
         let priorityState: WidgetPriorityState
         let activeRelicId: String?
         let activeExpiresAt: Date?
+
         if let pending = pendingUnexposed {
             priorityState = .unexposedPending
             activeRelicId = pending.id
             activeExpiresAt = WidgetSnapshotStore.parseISO8601(pending.expiresAt)
+        } else if let unseenRelic = unseenNewestRelic {
+            priorityState = .unseenRelic
+            activeRelicId = unseenRelic.id
+            activeExpiresAt = nil
+        } else if let draft = activeDraft, draftIsOpen, draft.partnerLocked, !draft.myLocked {
+            priorityState = .partnerLocked
+            activeRelicId = nil
+            activeExpiresAt = nil
+        } else if questIsActive && hasUnseenQuest {
+            priorityState = .unseenQuest
+            activeRelicId = nil
+            activeExpiresAt = nil
+        } else if let draft = activeDraft, draftIsOpen, !draft.myLocked, hasUnseenDraft {
+            priorityState = .unseenDraft
+            activeRelicId = nil
+            activeExpiresAt = nil
         } else if questIsActive {
             priorityState = .questActive
             activeRelicId = nil
             activeExpiresAt = nil
-        } else if let draft = activeDraft, draftIsOpen, draft.partnerLocked, !draft.myLocked {
-            priorityState = .partnerLocked
+        } else if let draft = activeDraft, draftIsOpen, !draft.myLocked {
+            priorityState = .draftActive
             activeRelicId = nil
             activeExpiresAt = nil
         } else if let latest = recentRelics.first {
@@ -365,12 +667,18 @@ struct WidgetSnapshot: Codable, Equatable {
             questTotalSteps: questTotal,
             questUnlockedWaypoints: unlockedWaypoints,
             draftId: draftIsOpen ? activeDraft?.id : nil,
+            draftStatus: draftIsOpen ? activeDraft?.status : nil,
             draftFogOfWar: draftIsOpen ? (activeDraft?.fogOfWar ?? false) : false,
             draftPartnerLocked: draftIsOpen ? (activeDraft?.partnerLocked ?? false) : false,
             draftMyLocked: draftIsOpen ? (activeDraft?.myLocked ?? false) : false,
             draftCandidates: draftCandidates,
             recentRelics: recentRelics,
             totalRelicCount: crystallizedSorted.count,
+            hasUnseenRelic: hasUnseenRelic,
+            unseenRelicCount: unseenRelicCount,
+            hasUnseenQuest: hasUnseenQuest,
+            hasUnseenDraft: hasUnseenDraft,
+            syncError: ShmandelShared.lastSyncError,
             caption: latest?.caption,
             u1ThumbFilename: latest?.u1ThumbFilename,
             u2ThumbFilename: latest?.u2ThumbFilename,
@@ -411,11 +719,31 @@ enum WidgetSnapshotStore {
         return FileManager.default.fileExists(atPath: url.path)
     }
 
-    static func saveThumb(_ image: UIImage, relicId: String, slot: String) {
-        guard let url = thumbURL(relicId: relicId, slot: slot) else { return }
-        let resized = downsample(image, maxDimension: 360)
-        guard let data = resized.jpegData(compressionQuality: 0.78) else { return }
-        try? data.write(to: url, options: .atomic)
+    static func downsampleData(_ data: Data, maxDimension: Int = 340) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return UIImage(data: data)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceThumbnailMaxPixelSize: maxDimension,
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: false
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return UIImage(data: data)
+        }
+        return UIImage(cgImage: cgImage)
+    }
+
+    @discardableResult
+    static func saveThumbData(_ data: Data, relicId: String, slot: String) -> UIImage? {
+        guard let url = thumbURL(relicId: relicId, slot: slot),
+              let downsampled = downsampleData(data, maxDimension: 340),
+              let jpeg = downsampled.jpegData(compressionQuality: 0.78) else {
+            return nil
+        }
+        try? jpeg.write(to: url, options: .atomic)
+        return downsampled
     }
 
     static func loadThumb(relicId: String, slot: String) -> UIImage? {
@@ -440,23 +768,59 @@ enum WidgetSnapshotStore {
         }
     }
 
-    static func syncAllRelicThumbs(relics: [WidgetRelicItem], api: ApiClient) async {
-        let targets = Array(relics.prefix(5))
-        let keepIds = Set(targets.map(\.id))
+    static func syncRelicThumbs(
+        relics: [WidgetRelicItem],
+        priorityRelicId: String? = nil,
+        api: ApiClient
+    ) async {
+        let keepIds = Set(relics.prefix(5).map(\.id))
 
-        await withTaskGroup(of: Void.self) { group in
-            for relic in targets {
-                if let f1 = relic.u1ThumbFilename, !hasThumb(relicId: relic.id, slot: "u1") {
+        var ordered: [WidgetRelicItem] = []
+        if let priorityRelicId, let match = relics.first(where: { $0.id == priorityRelicId }) {
+            ordered.append(match)
+        }
+        for item in relics where !ordered.contains(where: { $0.id == item.id }) {
+            ordered.append(item)
+        }
+        let downloadTargets = Array(ordered.prefix(3))
+
+        // Priority relic first so widget timeline renders crisp photos immediately.
+        if let first = downloadTargets.first {
+            await withTaskGroup(of: Void.self) { group in
+                if let f1 = first.u1ThumbFilename, !hasThumb(relicId: first.id, slot: "u1") {
                     group.addTask {
-                        if let img = await api.loadImage(filename: f1) {
-                            saveThumb(img, relicId: relic.id, slot: "u1")
+                        if let data = await api.loadImageData(filename: f1, timeout: 8) {
+                            saveThumbData(data, relicId: first.id, slot: "u1")
                         }
                     }
                 }
-                if let f2 = relic.u2ThumbFilename, !hasThumb(relicId: relic.id, slot: "u2") {
+                if let f2 = first.u2ThumbFilename, !hasThumb(relicId: first.id, slot: "u2") {
                     group.addTask {
-                        if let img = await api.loadImage(filename: f2) {
-                            saveThumb(img, relicId: relic.id, slot: "u2")
+                        if let data = await api.loadImageData(filename: f2, timeout: 8) {
+                            saveThumbData(data, relicId: first.id, slot: "u2")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Backfill next up to 2 recent relics concurrently.
+        let rest = Array(downloadTargets.dropFirst())
+        if !rest.isEmpty {
+            await withTaskGroup(of: Void.self) { group in
+                for relic in rest {
+                    if let f1 = relic.u1ThumbFilename, !hasThumb(relicId: relic.id, slot: "u1") {
+                        group.addTask {
+                            if let data = await api.loadImageData(filename: f1, timeout: 8) {
+                                saveThumbData(data, relicId: relic.id, slot: "u1")
+                            }
+                        }
+                    }
+                    if let f2 = relic.u2ThumbFilename, !hasThumb(relicId: relic.id, slot: "u2") {
+                        group.addTask {
+                            if let data = await api.loadImageData(filename: f2, timeout: 8) {
+                                saveThumbData(data, relicId: relic.id, slot: "u2")
+                            }
                         }
                     }
                 }
@@ -464,20 +828,6 @@ enum WidgetSnapshotStore {
         }
 
         pruneThumbs(keeping: keepIds)
-    }
-
-    static func downsample(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
-        let size = image.size
-        let longest = max(size.width, size.height)
-        guard longest > maxDimension, longest > 0 else { return image }
-        let scale = maxDimension / longest
-        let newSize = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
-        return renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: newSize))
-        }
     }
 
     static func parseISO8601(_ raw: String?) -> Date? {
@@ -513,7 +863,7 @@ enum WidgetSnapshotStore {
 }
 
 enum ShmandelWidgetURL {
-    static func capture(relicId: String? = nil, questId: String? = nil) -> URL {
+    static func capture(relicId: String? = nil, questId: String? = nil, source: String? = nil) -> URL {
         var comps = URLComponents()
         comps.scheme = "shmandel"
         comps.host = "capture"
@@ -523,6 +873,9 @@ enum ShmandelWidgetURL {
         }
         if let questId, !questId.isEmpty {
             items.append(URLQueryItem(name: "quest_id", value: questId))
+        }
+        if let source, !source.isEmpty {
+            items.append(URLQueryItem(name: "source", value: source))
         }
         if !items.isEmpty {
             comps.queryItems = items

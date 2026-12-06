@@ -64,11 +64,13 @@ targets:
       - sdk: UserNotifications.framework
       - sdk: BackgroundTasks.framework
       - sdk: AppIntents.framework
+      - sdk: Security.framework
+      - sdk: ImageIO.framework
 
   ShmandelWidgetExtension:
     type: app-extension
     platform: iOS
-    deploymentTarget: "16.0"
+    deploymentTarget: "17.0"
     sources:
       - path: ShmandelWidget
         excludes:
@@ -103,3 +105,5 @@ targets:
       - sdk: SwiftUI.framework
       - sdk: UserNotifications.framework
       - sdk: AppIntents.framework
+      - sdk: Security.framework
+      - sdk: ImageIO.framework

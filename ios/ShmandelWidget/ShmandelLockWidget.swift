@@ -8,13 +8,13 @@ struct ShmandelLockWidgetView: View {
     private var destinationURL: URL {
         switch entry.snapshot.state {
         case .unexposedPending:
-            return ShmandelWidgetURL.capture(relicId: entry.snapshot.relicId)
-        case .questActive, .partnerLocked:
-            return ShmandelWidgetURL.forge
-        case .latestRelic:
+            return ShmandelWidgetURL.capture(relicId: entry.snapshot.relicId, source: "camera")
+        case .unseenRelic, .latestRelic:
             return ShmandelWidgetURL.codex(relicId: entry.selectedRelic?.id ?? entry.snapshot.relicId)
+        case .questActive, .unseenQuest, .partnerLocked, .unseenDraft, .draftActive:
+            return ShmandelWidgetURL.forge
         case .empty:
-            return ShmandelWidgetURL.codex()
+            return ShmandelWidgetURL.capture(source: "camera")
         }
     }
 
@@ -31,7 +31,7 @@ struct ShmandelLockWidgetView: View {
                 LockRectangularView(entry: entry)
             }
         }
-        .widgetClearBackground()
+        .containerBackground(.clear, for: .widget)
         .widgetURL(destinationURL)
     }
 }
@@ -52,7 +52,7 @@ private struct LockCircularView: View {
             }
             .gaugeStyle(.accessoryCircular)
 
-        case .questActive:
+        case .unseenQuest, .questActive:
             let total = Double(max(1, snap.questTotalSteps))
             let step = Double(min(snap.questCurrentStep + 1, Int(total)))
             Gauge(value: step, in: 0...total) {
@@ -63,13 +63,24 @@ private struct LockCircularView: View {
             }
             .gaugeStyle(.accessoryCircular)
 
-        case .partnerLocked:
+        case .partnerLocked, .unseenDraft, .draftActive:
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 1) {
                     Image(systemName: "flame.fill")
                         .font(.system(size: 16, weight: .semibold))
                     Text("VOTE")
+                        .font(.system(size: 8.5, weight: .bold))
+                }
+            }
+
+        case .unseenRelic:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 1) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("NEW")
                         .font(.system(size: 8.5, weight: .bold))
                 }
             }
@@ -116,13 +127,25 @@ private struct LockRectangularView: View {
                     .foregroundColor(.secondary)
                     .lineLimit(1)
 
-            case .questActive:
+            case .unseenRelic:
+                let stamp = entry.selectedRelic?.dateLabel ?? "NEW"
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("NEW RELIC · \(stamp)")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                Text(entry.selectedRelic?.caption ?? snap.caption ?? "Dual-Frame Relic developed")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .lineLimit(2)
+
+            case .unseenQuest, .questActive:
                 let step = min(snap.questCurrentStep + 1, max(1, snap.questTotalSteps))
                 let total = max(1, snap.questTotalSteps)
                 HStack(spacing: 4) {
                     Image(systemName: snap.questFogOfWar ? "cloud.fog.fill" : "location.fill")
                         .font(.system(size: 10, weight: .bold))
-                    Text("QUEST \(step)/\(total)")
+                    Text(snap.hasUnseenQuest ? "NEW QUEST \(step)/\(total)" : "QUEST \(step)/\(total)")
                         .font(.system(size: 10, weight: .bold))
                 }
                 Text(snap.questTitle ?? "Active Quest")
@@ -133,17 +156,17 @@ private struct LockRectangularView: View {
                     .foregroundColor(.secondary)
                     .lineLimit(1)
 
-            case .partnerLocked:
+            case .partnerLocked, .unseenDraft, .draftActive:
                 HStack(spacing: 4) {
                     Image(systemName: "flame.fill")
                         .font(.system(size: 10, weight: .bold))
-                    Text("FORGE")
+                    Text(snap.draftPartnerLocked ? "FORGE · PARTNER LOCKED" : "FORGE · DRAFT OPEN")
                         .font(.system(size: 10, weight: .bold))
                 }
-                Text("Partner locked in")
+                Text(snap.draftPartnerLocked ? "Partner locked in" : "Vote on spots")
                     .font(.system(size: 12.5, weight: .bold))
                     .lineLimit(1)
-                Text("Vote & lock in to match")
+                Text("\(snap.draftCandidates.count) spots ready")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
@@ -184,11 +207,15 @@ private struct LockInlineView: View {
         switch snap.state {
         case .unexposedPending:
             Label("Expose Darkroom", systemImage: "camera.aperture")
-        case .questActive:
+        case .unseenRelic:
+            Label("New Relic Ready", systemImage: "sparkles")
+        case .unseenQuest, .questActive:
             let step = min(snap.questCurrentStep + 1, max(1, snap.questTotalSteps))
             Label("Quest \(step)/\(max(1, snap.questTotalSteps))", systemImage: "location.north.fill")
         case .partnerLocked:
             Label("Partner locked in", systemImage: "flame.fill")
+        case .unseenDraft, .draftActive:
+            Label("Forge Draft Open", systemImage: "flame.fill")
         case .latestRelic:
             Label("Relics: \(snap.totalRelicCount)", systemImage: "sparkles")
         case .empty:
@@ -197,26 +224,19 @@ private struct LockInlineView: View {
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func widgetClearBackground() -> some View {
-        if #available(iOS 17.0, *) {
-            self.containerBackground(.clear, for: .widget)
-        } else {
-            self
-        }
-    }
-}
-
 struct ShmandelLockWidget: Widget {
     let kind: String = "ShmandelLockWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: ShmandelTimelineProvider(target: "pulse")) { entry in
+        AppIntentConfiguration(
+            kind: kind,
+            intent: ShmandelWidgetConfigIntent.self,
+            provider: ShmandelAppIntentProvider(target: "pulse")
+        ) { entry in
             ShmandelLockWidgetView(entry: entry)
         }
         .configurationDisplayName("Shmandel Lock")
-        .description("Lock Screen status for Darkroom timers, Quest steps, and Forge alerts.")
+        .description("Lock Screen status for Darkroom timers, new Relics, Quest steps, and Forge.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

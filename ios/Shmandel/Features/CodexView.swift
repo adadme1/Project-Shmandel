@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 struct CodexView: View {
     @ObservedObject var store: ShmandelStore
@@ -225,6 +226,10 @@ struct RelicDetailSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            ShmandelShared.markRelicSeen(relic.id)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     private func frameCard(title: String, filename: String?, caption: String?) -> some View {
@@ -258,6 +263,8 @@ struct SettingsSheet: View {
     @State private var notifForge = ShmandelShared.notifForgeEnabled
     @State private var notifCodex = ShmandelShared.notifCodexEnabled
     @State private var notifFeedback: String?
+    @State private var tokenCopied = false
+    @State private var widgetReloading = false
 
     private var notifStatusLabel: String {
         switch notifStatus {
@@ -378,6 +385,51 @@ struct SettingsSheet: View {
                         }
                     }
                     .listRowBackground(ShmandelColors.surface)
+
+                    Section("Widget Sync") {
+                        HStack {
+                            Text("Bridge")
+                                .foregroundColor(ShmandelColors.onBackground)
+                            Spacer()
+                            Text(ShmandelShared.appGroupStatusLabel)
+                                .font(.system(size: 12))
+                                .foregroundColor(
+                                    ShmandelShared.resolvedAppGroupId != nil
+                                        ? ShmandelColors.accent
+                                        : ShmandelColors.onSurfaceMuted
+                                )
+                                .lineLimit(1)
+                        }
+
+                        Button(tokenCopied ? "Bearer Token Copied" : "Copy Bearer Token") {
+                            UIPasteboard.general.string = store.authToken
+                            tokenCopied = true
+                        }
+                        .foregroundColor(ShmandelColors.accent)
+
+                        if ShmandelShared.resolvedAppGroupId == nil {
+                            Text("Free Sideloadly installs sandbox widgets. Long-press a widget → Edit Widget and paste your Bearer token.")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        }
+
+                        Button {
+                            Task {
+                                widgetReloading = true
+                                await store.syncAll()
+                                WidgetCenter.shared.reloadAllTimelines()
+                                widgetReloading = false
+                            }
+                        } label: {
+                            HStack {
+                                Text(widgetReloading ? "Reloading Widgets..." : "Reload Widgets")
+                                    .foregroundColor(ShmandelColors.accent)
+                                Spacer()
+                                if widgetReloading { ProgressView() }
+                            }
+                        }
+                    }
+                    .listRowBackground(ShmandelColors.surface)
                 }
                 .scrollContentBackground(.hidden)
                 .task {
@@ -394,5 +446,9 @@ struct SettingsSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            ShmandelShared.markRelicSeen(relic.id)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 }

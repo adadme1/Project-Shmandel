@@ -119,6 +119,7 @@ struct RootView: View {
     @State private var showCapture = false
     @State private var captureRelicId: String?
     @State private var captureQuestId: String?
+    @State private var captureSource: String?
     @State private var selectedRelic: RelicDTO?
     @State private var preselectedSpotId: String?
     @State private var showSettings = false
@@ -135,11 +136,13 @@ struct RootView: View {
                         onNewCapture: {
                             captureRelicId = nil
                             captureQuestId = nil
+                            captureSource = nil
                             showCapture = true
                         },
                         onRespondCapture: { relicId in
                             captureRelicId = relicId
                             captureQuestId = nil
+                            captureSource = nil
                             showCapture = true
                         },
                         onSelectRelic: { selectedRelic = $0 },
@@ -152,6 +155,7 @@ struct RootView: View {
                         onSnapForQuest: { qId in
                             captureRelicId = nil
                             captureQuestId = qId
+                            captureSource = nil
                             showCapture = true
                         }
                     )
@@ -192,6 +196,7 @@ struct RootView: View {
                 store: store,
                 relicId: captureRelicId,
                 questId: captureQuestId,
+                initialSource: captureSource,
                 onDone: { showCapture = false },
                 onCancel: { showCapture = false }
             )
@@ -219,9 +224,11 @@ struct RootView: View {
         case "capture":
             let relicId = comps?.queryItems?.first(where: { $0.name == "relic_id" })?.value
             let questId = comps?.queryItems?.first(where: { $0.name == "quest_id" })?.value
+            let source = comps?.queryItems?.first(where: { $0.name == "source" })?.value
             activeTab = .codex
             captureRelicId = (relicId?.isEmpty == false) ? relicId : nil
             captureQuestId = (questId?.isEmpty == false) ? questId : nil
+            captureSource = (source?.isEmpty == false) ? source : nil
             showCapture = true
         case "forge":
             activeTab = .forge

@@ -131,9 +131,12 @@ final class ShmandelStore: ObservableObject {
 
             self.me = try await meReq
             self.spots = try await spotsReq
-            self.relics = try await relicsReq
+            let relicsVal = try await relicsReq
+            self.relics = relicsVal
             self.activeQuest = try await questReq
             self.activeDraft = try await draftReq
+            ShmandelShared.lastSyncError = nil
+            ShmandelShared.seedInitialSeenRelicsIfNeeded(relicsVal)
             saveCache()
             await syncWidgetSnapshot()
             await NotificationManager.shared.processUpdate(
@@ -166,6 +169,8 @@ final class ShmandelStore: ObservableObject {
             self.relics = relicsVal
             self.activeQuest = questVal
             self.activeDraft = draftVal
+            ShmandelShared.lastSyncError = nil
+            ShmandelShared.seedInitialSeenRelicsIfNeeded(relicsVal)
             saveCache()
             await syncWidgetSnapshot()
             await NotificationManager.shared.processUpdate(
@@ -201,7 +206,13 @@ final class ShmandelStore: ObservableObject {
             activeDraft: activeDraft
         )
         WidgetSnapshotStore.saveSnapshot(snapshot)
-        await WidgetSnapshotStore.syncAllRelicThumbs(relics: snapshot.recentRelics, api: api)
+        let priorityRelicId = snapshot.selectedRelic(index: ShmandelShared.pulseRelicIndex)?.id
+            ?? snapshot.recentRelics.first?.id
+        await WidgetSnapshotStore.syncRelicThumbs(
+            relics: snapshot.recentRelics,
+            priorityRelicId: priorityRelicId,
+            api: api
+        )
         WidgetCenter.shared.reloadAllTimelines()
     }
 

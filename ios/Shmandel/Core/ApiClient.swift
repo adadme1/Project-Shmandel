@@ -188,16 +188,22 @@ final class ApiClient {
         return try await send(try makeRequest(path: "api/v1/quests/\(questId)/checkin", method: "POST", body: payload))
     }
 
-    func loadImage(filename: String?) async -> UIImage? {
+    func loadImageData(filename: String?, timeout: TimeInterval = 10) async -> Data? {
         guard let url = mediaURL(for: filename) else { return nil }
         var req = URLRequest(url: url)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = timeout
         req.cachePolicy = .returnCacheDataElseLoad
         guard let (data, resp) = try? await session.data(for: req),
               let http = resp as? HTTPURLResponse,
               (200...299).contains(http.statusCode) else {
             return nil
         }
+        return data
+    }
+
+    func loadImage(filename: String?) async -> UIImage? {
+        guard let data = await loadImageData(filename: filename) else { return nil }
         return UIImage(data: data)
     }
 }

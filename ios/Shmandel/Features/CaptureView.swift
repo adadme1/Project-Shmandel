@@ -283,6 +283,7 @@ struct CaptureView: View {
     @ObservedObject var store: ShmandelStore
     let relicId: String?
     let questId: String?
+    var initialSource: String? = nil
     let onDone: () -> Void
     let onCancel: () -> Void
 
@@ -293,6 +294,8 @@ struct CaptureView: View {
     @State private var uploading = false
     @State private var errorText: String?
     @State private var showCamera = false
+    @State private var showPhotoPicker = false
+    @State private var didAutoOpen = false
     @FocusState private var captionFocused: Bool
 
     var body: some View {
@@ -422,6 +425,18 @@ struct CaptureView: View {
             .fullScreenCover(isPresented: $showCamera) {
                 NativeCameraView { image in
                     capturedImage = image
+                }
+            }
+            .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+            .onAppear {
+                guard !didAutoOpen, capturedImage == nil, let initialSource else { return }
+                didAutoOpen = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    if initialSource == "camera" {
+                        showCamera = true
+                    } else if initialSource == "library" {
+                        showPhotoPicker = true
+                    }
                 }
             }
             .onChange(of: selectedPhotoItem) { newItem in

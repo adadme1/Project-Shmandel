@@ -24,13 +24,13 @@ struct ShmandelPolaroidWidgetView: View {
                     PolaroidMediumBody(entry: entry, relic: relic)
                 }
             } else {
-                PolaroidEmptyBody(family: family)
+                PolaroidEmptyBody(entry: entry, family: family)
             }
         }
+        .padding(family == .systemSmall ? 10 : 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .widgetLegacyPadding(family: family)
         .widgetLiquidBackground()
-        .widgetURL(entry.selectedRelic != nil ? codexURL : ShmandelWidgetURL.capture())
+        .widgetURL(entry.selectedRelic != nil ? codexURL : ShmandelWidgetURL.capture(source: "camera"))
     }
 }
 
@@ -57,7 +57,9 @@ private struct PolaroidSmallBody: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        let isUnseen = !ShmandelShared.isRelicSeen(relic.id)
+
+        ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 Group {
                     if frameMode == 1 {
@@ -76,12 +78,12 @@ private struct PolaroidSmallBody: View {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .stroke(Color.black.opacity(0.14), lineWidth: 0.5)
                 )
-                .padding(.top, 6)
-                .padding(.horizontal, 6)
+                .padding(.top, 5)
+                .padding(.horizontal, 5)
 
                 HStack(spacing: 4) {
                     Text(activeCaption ?? "Dual Relic")
-                        .font(.system(size: 10, weight: .medium, design: .serif))
+                        .font(.system(size: 9.5, weight: .medium, design: .serif))
                         .italic()
                         .foregroundColor(Color(hex: 0x261714))
                         .lineLimit(1)
@@ -90,8 +92,8 @@ private struct PolaroidSmallBody: View {
                         .font(.system(size: 7.5, weight: .bold, design: .monospaced))
                         .foregroundColor(Color(hex: 0xB86A28))
                 }
-                .padding(.horizontal, 7)
-                .frame(height: 22)
+                .padding(.horizontal, 6.5)
+                .frame(height: 21)
             }
             .background(
                 LinearGradient(
@@ -107,38 +109,55 @@ private struct PolaroidSmallBody: View {
             )
             .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
 
-            if #available(iOS 17.0, *) {
-                HStack(spacing: 4) {
-                    Button(intent: TogglePolaroidFrameModeIntent()) {
-                        Image(systemName: modeIcon)
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(ShmandelColors.accent)
-                            .frame(width: 22, height: 22)
+            HStack(spacing: 4) {
+                if isUnseen {
+                    Text("NEW")
+                        .font(.system(size: 8, weight: .black))
+                        .foregroundColor(ShmandelColors.onAccent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(ShmandelColors.accent))
+                }
+                Spacer()
+                if isUnseen {
+                    Button(intent: MarkWidgetItemSeenIntent(kind: "relic", itemId: relic.id)) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(ShmandelColors.onAccent)
+                            .frame(width: 21, height: 21)
+                            .background(Circle().fill(ShmandelColors.accent))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(intent: TogglePolaroidFrameModeIntent()) {
+                    Image(systemName: modeIcon)
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(ShmandelColors.accent)
+                        .frame(width: 21, height: 21)
+                        .background(
+                            Circle()
+                                .fill(ShmandelColors.background.opacity(0.84))
+                                .overlay(Circle().stroke(ShmandelColors.accent.opacity(0.45), lineWidth: 0.75))
+                        )
+                }
+                .buttonStyle(.plain)
+
+                if entry.relicCount > 1 {
+                    Button(intent: CycleRelicIntent(step: 1, target: "polaroid")) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(ShmandelColors.onBackground)
+                            .frame(width: 21, height: 21)
                             .background(
                                 Circle()
-                                    .fill(ShmandelColors.background.opacity(0.82))
-                                    .overlay(Circle().stroke(ShmandelColors.accent.opacity(0.45), lineWidth: 0.75))
+                                    .fill(ShmandelColors.background.opacity(0.84))
+                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.75))
                             )
                     }
                     .buttonStyle(.plain)
-
-                    if entry.relicCount > 1 {
-                        Button(intent: CycleRelicIntent(step: 1, target: "polaroid")) {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(ShmandelColors.onBackground)
-                                .frame(width: 22, height: 22)
-                                .background(
-                                    Circle()
-                                        .fill(ShmandelColors.background.opacity(0.82))
-                                        .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.75))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
-                .padding(9)
             }
+            .padding(8)
         }
     }
 
@@ -170,57 +189,95 @@ private struct PolaroidMediumBody: View {
         let idx = entry.relicIndex + 1
         let count = max(1, entry.relicCount)
         let codexURL = ShmandelWidgetURL.codex(relicId: relic.id)
+        let isUnseen = !ShmandelShared.isRelicSeen(relic.id)
 
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 FilmStatusPill(
-                    text: entry.relicCount > 1 ? "Polaroid · \(idx)/\(count)" : "Polaroid",
-                    icon: "photo.on.rectangle"
+                    text: isUnseen ? "NEW · Polaroid" : (entry.relicCount > 1 ? "Polaroid \(idx)/\(count)" : "Polaroid"),
+                    icon: isUnseen ? "sparkles" : "photo.on.rectangle",
+                    highlighted: isUnseen
                 )
                 Spacer(minLength: 4)
                 if let feedback = entry.actionFeedback {
                     ActionToastPill(text: feedback)
                 } else {
                     Text(relic.dateLabel)
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                         .foregroundColor(ShmandelColors.accent.opacity(0.9))
                 }
-                if entry.relicCount > 1 {
-                    GlassControlButton(systemName: "chevron.left", intent: CycleRelicIntent(step: -1, target: "polaroid"), size: 22)
-                    GlassControlButton(systemName: "chevron.right", intent: CycleRelicIntent(step: 1, target: "polaroid"), size: 22)
+                if isUnseen {
+                    GlassControlButton(
+                        systemName: "checkmark",
+                        intent: MarkWidgetItemSeenIntent(kind: "relic", itemId: relic.id),
+                        size: 21,
+                        accent: true
+                    )
                 }
-                GlassControlButton(systemName: "arrow.clockwise", intent: RefreshShmandelWidgetIntent(), size: 22)
+                if entry.relicCount > 1 {
+                    GlassControlButton(systemName: "chevron.left", intent: CycleRelicIntent(step: -1, target: "polaroid"), size: 21)
+                    GlassControlButton(systemName: "chevron.right", intent: CycleRelicIntent(step: 1, target: "polaroid"), size: 21)
+                }
+                GlassControlButton(systemName: "arrow.clockwise", intent: RefreshShmandelWidgetIntent(), size: 21)
             }
 
-            Link(destination: codexURL) {
-                HStack(spacing: 10) {
-                    PolaroidPrintCard(
-                        image: entry.u1Image,
-                        tilt: -2.2,
-                        chinHeight: 12,
-                        cornerRadius: 8
-                    )
-                    PolaroidPrintCard(
-                        image: entry.u2Image,
-                        tilt: 2.2,
-                        chinHeight: 12,
-                        cornerRadius: 8
-                    )
+            HStack(spacing: 8) {
+                Link(destination: codexURL) {
+                    HStack(spacing: 8) {
+                        PolaroidPrintCard(image: entry.u1Image, tilt: -2.0, chinHeight: 11, cornerRadius: 8)
+                        PolaroidPrintCard(image: entry.u2Image, tilt: 2.0, chinHeight: 11, cornerRadius: 8)
+                    }
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 2)
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                VStack(spacing: 5) {
+                    Link(destination: ShmandelWidgetURL.capture(source: "camera")) {
+                        VStack(spacing: 2) {
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("Snap")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundColor(ShmandelColors.onAccent)
+                        .frame(width: 50)
+                        .frame(maxHeight: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ShmandelColors.accent))
+                    }
+                    Link(destination: ShmandelWidgetURL.capture(source: "library")) {
+                        VStack(spacing: 2) {
+                            Image(systemName: "photo.on.rectangle")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(ShmandelColors.accent)
+                            Text("Upload")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundColor(ShmandelColors.onBackground)
+                        }
+                        .frame(width: 50)
+                        .frame(maxHeight: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(ShmandelColors.surfaceVariant.opacity(0.9))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(Color.white.opacity(0.16), lineWidth: 0.75)
+                                )
+                        )
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxHeight: .infinity)
 
             if let cap = relic.caption, !cap.isEmpty {
                 Text(cap)
-                    .font(.system(size: 12, weight: .medium, design: .serif))
+                    .font(.system(size: 11.5, weight: .medium, design: .serif))
                     .italic()
                     .foregroundColor(ShmandelColors.onBackground)
                     .lineLimit(1)
             } else {
-                Text("Tap frames to view full keepsake")
-                    .font(.system(size: 11))
+                Text("Tap frames to open in Codex")
+                    .font(.system(size: 10.5))
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
                     .lineLimit(1)
             }
@@ -236,26 +293,36 @@ private struct PolaroidLargeBody: View {
         let idx = entry.relicIndex + 1
         let count = max(1, entry.relicCount)
         let codexURL = ShmandelWidgetURL.codex(relicId: relic.id)
+        let isUnseen = !ShmandelShared.isRelicSeen(relic.id)
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 5) {
                 FilmStatusPill(
-                    text: entry.relicCount > 1 ? "Polaroid · \(idx)/\(count)" : "Polaroid",
-                    icon: "photo.on.rectangle.angled"
+                    text: isUnseen ? "NEW · Polaroid" : (entry.relicCount > 1 ? "Polaroid \(idx)/\(count)" : "Polaroid"),
+                    icon: isUnseen ? "sparkles" : "photo.on.rectangle.angled",
+                    highlighted: isUnseen
                 )
                 Spacer(minLength: 4)
                 if let feedback = entry.actionFeedback {
                     ActionToastPill(text: feedback)
                 } else {
                     Text(relic.dateLabel)
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(ShmandelColors.accent)
                 }
-                if entry.relicCount > 1 {
-                    GlassControlButton(systemName: "chevron.left", intent: CycleRelicIntent(step: -1, target: "polaroid"), size: 24)
-                    GlassControlButton(systemName: "chevron.right", intent: CycleRelicIntent(step: 1, target: "polaroid"), size: 24)
+                if isUnseen {
+                    GlassControlButton(
+                        systemName: "checkmark",
+                        intent: MarkWidgetItemSeenIntent(kind: "relic", itemId: relic.id),
+                        size: 23,
+                        accent: true
+                    )
                 }
-                GlassControlButton(systemName: "arrow.clockwise", intent: RefreshShmandelWidgetIntent(), size: 24)
+                if entry.relicCount > 1 {
+                    GlassControlButton(systemName: "chevron.left", intent: CycleRelicIntent(step: -1, target: "polaroid"), size: 23)
+                    GlassControlButton(systemName: "chevron.right", intent: CycleRelicIntent(step: 1, target: "polaroid"), size: 23)
+                }
+                GlassControlButton(systemName: "arrow.clockwise", intent: RefreshShmandelWidgetIntent(), size: 23)
             }
 
             Link(destination: codexURL) {
@@ -265,14 +332,14 @@ private struct PolaroidLargeBody: View {
                         caption: relic.u1Caption,
                         dateStamp: relic.dateLabel,
                         tilt: -1.8,
-                        chinHeight: 28,
+                        chinHeight: 26,
                         cornerRadius: 10
                     )
                     PolaroidPrintCard(
                         image: entry.u2Image,
                         caption: relic.u2Caption,
                         tilt: 1.8,
-                        chinHeight: 28,
+                        chinHeight: 26,
                         cornerRadius: 10
                     )
                 }
@@ -287,13 +354,13 @@ private struct PolaroidLargeBody: View {
                         .font(.system(size: 10))
                         .foregroundColor(ShmandelColors.accent)
                     Text(cap)
-                        .font(.system(size: 13, weight: .medium, design: .serif))
+                        .font(.system(size: 12.5, weight: .medium, design: .serif))
                         .italic()
                         .foregroundColor(ShmandelColors.onBackground)
                         .lineLimit(2)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -305,16 +372,19 @@ private struct PolaroidLargeBody: View {
                 )
             }
 
-            HStack {
+            HStack(spacing: 8) {
                 Text("\(entry.snapshot.totalRelicCount) crystallized")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
                 Spacer()
-                Link(destination: ShmandelWidgetURL.capture()) {
+                Link(destination: ShmandelWidgetURL.capture(source: "library")) {
+                    SecondaryGlassPill(text: "Upload", icon: "photo.on.rectangle", compact: true)
+                }
+                Link(destination: ShmandelWidgetURL.capture(source: "camera")) {
                     HStack(spacing: 5) {
                         Image(systemName: "camera.fill")
                             .font(.system(size: 10.5, weight: .bold))
-                        Text("Snap New")
+                        Text("Camera")
                             .font(.system(size: 11.5, weight: .bold))
                     }
                     .foregroundColor(ShmandelColors.onAccent)
@@ -328,27 +398,40 @@ private struct PolaroidLargeBody: View {
 }
 
 private struct PolaroidEmptyBody: View {
+    let entry: ShmandelTimelineEntry
     let family: WidgetFamily
 
     var body: some View {
         let compact = family == .systemSmall
-        VStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(ShmandelColors.surfaceVariant.opacity(0.45))
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(ShmandelColors.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.1, dash: [5, 4]))
-                VStack(spacing: 6) {
-                    Image(systemName: "camera.aperture")
-                        .font(.system(size: compact ? 22 : 28))
-                        .foregroundColor(ShmandelColors.accent)
-                    Text("Capture your first Relic")
-                        .font(.system(size: compact ? 11.5 : 14, weight: .bold))
-                        .foregroundColor(ShmandelColors.onBackground)
-                        .multilineTextAlignment(.center)
+        let isAuthError = (entry.syncError?.contains("401") == true || entry.syncError?.contains("403") == true)
+
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(ShmandelColors.surfaceVariant.opacity(0.45))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(ShmandelColors.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.1, dash: [5, 4]))
+
+            VStack(spacing: 8) {
+                Image(systemName: isAuthError ? "key.fill" : "camera.aperture")
+                    .font(.system(size: compact ? 22 : 26))
+                    .foregroundColor(ShmandelColors.accent)
+                Text(isAuthError ? "Long-press → Edit Widget & paste token" : "Capture your first Relic")
+                    .font(.system(size: compact ? 11.5 : 13.5, weight: .bold))
+                    .foregroundColor(ShmandelColors.onBackground)
+                    .multilineTextAlignment(.center)
+
+                if !compact && !isAuthError {
+                    HStack(spacing: 8) {
+                        Link(destination: ShmandelWidgetURL.capture(source: "camera")) {
+                            SecondaryGlassPill(text: "Camera", icon: "camera.fill", compact: true)
+                        }
+                        Link(destination: ShmandelWidgetURL.capture(source: "library")) {
+                            SecondaryGlassPill(text: "Upload", icon: "photo.on.rectangle", compact: true)
+                        }
+                    }
                 }
-                .padding(10)
             }
+            .padding(12)
         }
     }
 }
@@ -357,11 +440,16 @@ struct ShmandelPolaroidWidget: Widget {
     let kind: String = "ShmandelPolaroidWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: ShmandelTimelineProvider(target: "polaroid")) { entry in
+        AppIntentConfiguration(
+            kind: kind,
+            intent: ShmandelWidgetConfigIntent.self,
+            provider: ShmandelAppIntentProvider(target: "polaroid")
+        ) { entry in
             ShmandelPolaroidWidgetView(entry: entry)
         }
         .configurationDisplayName("Shmandel Polaroids")
-        .description("Dedicated archival dual-frame Polaroid showcase with frame cycling.")
+        .description("Dedicated archival dual-frame Polaroid showcase with frame toggle and direct upload.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .contentMarginsDisabled()
     }
 }

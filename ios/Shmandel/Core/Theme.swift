@@ -1,15 +1,15 @@
 import SwiftUI
 
 enum ShmandelColors {
-    static let background = Color(hex: 0x090711)
-    static let surface = Color(hex: 0x151221)
-    static let surfaceVariant = Color(hex: 0x1F1A30)
-    static let surfaceElevated = Color(hex: 0x2B2342)
-    static let onBackground = Color(hex: 0xF7F5FC)
-    static let onSurfaceMuted = Color(hex: 0xA098B8)
-    static let outline = Color(hex: 0x332A4D)
-    static let accent = Color(hex: 0xB388FF)
-    static let onAccent = Color(hex: 0x120826)
+    static let background = Color(hex: 0x0C080A)
+    static let surface = Color(hex: 0x1A1015)
+    static let surfaceVariant = Color(hex: 0x29161F)
+    static let surfaceElevated = Color(hex: 0x3C1D2B)
+    static let onBackground = Color(hex: 0xFAF3EA)
+    static let onSurfaceMuted = Color(hex: 0xC4B0B8)
+    static let outline = Color(hex: 0x4A2736)
+    static let accent = Color(hex: 0xE0B36A)
+    static let onAccent = Color(hex: 0x170E07)
 }
 
 extension Color {
@@ -25,50 +25,72 @@ struct LiquidBackdrop: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let phaseA = (t / 12.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
-            let phaseB = (t / 16.5).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
-            let phaseC = (t / 21.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
+            let driftPhase = (t / 24.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
+            let flickerPhase = (t / 7.0).truncatingRemainder(dividingBy: 1.0) * 2.0 * .pi
 
-            Canvas { context, size in
-                let w = size.width
-                let h = size.height
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(ShmandelColors.background))
+            let zoom = 1.13 + 0.05 * sin(driftPhase)
+            let panX = 14.0 * cos(driftPhase)
+            let panY = 11.0 * sin(driftPhase * 0.5)
+            let candlePulse = 0.14 + 0.06 * sin(flickerPhase)
 
-                let c1 = CGPoint(x: w * (0.76 + 0.16 * cos(phaseA)), y: h * (0.14 + 0.08 * sin(phaseA * 2)))
-                let r1 = w * (0.86 + 0.10 * sin(phaseB))
-                context.fill(
-                    Path(ellipseIn: CGRect(x: c1.x - r1, y: c1.y - r1, width: r1 * 2, height: r1 * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [ShmandelColors.accent.opacity(0.34), ShmandelColors.accent.opacity(0.08), .clear]),
-                        center: c1,
-                        startRadius: 0,
-                        endRadius: r1
-                    )
-                )
+            GeometryReader { geo in
+                ZStack {
+                    ShmandelColors.background
 
-                let c2 = CGPoint(x: w * (0.18 + 0.18 * sin(phaseB)), y: h * (0.46 + 0.11 * cos(phaseB)))
-                let r2 = w * (0.92 + 0.08 * cos(phaseA))
-                context.fill(
-                    Path(ellipseIn: CGRect(x: c2.x - r2, y: c2.y - r2, width: r2 * 2, height: r2 * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [ShmandelColors.accent.opacity(0.24), ShmandelColors.surfaceElevated.opacity(0.35), .clear]),
-                        center: c2,
-                        startRadius: 0,
-                        endRadius: r2
-                    )
-                )
+                    Image("bg_candlelight")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .scaleEffect(zoom)
+                        .offset(x: panX, y: panY)
+                        .blur(radius: 10)
+                        .clipped()
 
-                let c3 = CGPoint(x: w * (0.68 + 0.20 * cos(phaseC)), y: h * (0.84 + 0.09 * sin(phaseC)))
-                let r3 = w * (0.82 + 0.12 * sin(phaseA))
-                context.fill(
-                    Path(ellipseIn: CGRect(x: c3.x - r3, y: c3.y - r3, width: r3 * 2, height: r3 * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [ShmandelColors.accent.opacity(0.28), .clear]),
-                        center: c3,
-                        startRadius: 0,
-                        endRadius: r3
-                    )
-                )
+                    Canvas { context, size in
+                        context.fill(
+                            Path(CGRect(origin: .zero, size: size)),
+                            with: .linearGradient(
+                                Gradient(colors: [
+                                    ShmandelColors.background.opacity(0.54),
+                                    ShmandelColors.surfaceElevated.opacity(0.34),
+                                    ShmandelColors.background.opacity(0.68)
+                                ]),
+                                startPoint: .zero,
+                                endPoint: CGPoint(x: 0, y: size.height)
+                            )
+                        )
+
+                        let c1 = CGPoint(
+                            x: size.width * (0.78 + 0.08 * cos(flickerPhase)),
+                            y: size.height * (0.20 + 0.05 * sin(driftPhase))
+                        )
+                        let r1 = size.width * 0.75
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: c1.x - r1, y: c1.y - r1, width: r1 * 2, height: r1 * 2)),
+                            with: .radialGradient(
+                                Gradient(colors: [ShmandelColors.accent.opacity(candlePulse), .clear]),
+                                center: c1,
+                                startRadius: 0,
+                                endRadius: r1
+                            )
+                        )
+
+                        let c2 = CGPoint(
+                            x: size.width * (0.22 + 0.08 * sin(driftPhase)),
+                            y: size.height * (0.80 + 0.05 * cos(flickerPhase))
+                        )
+                        let r2 = size.width * 0.70
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: c2.x - r2, y: c2.y - r2, width: r2 * 2, height: r2 * 2)),
+                            with: .radialGradient(
+                                Gradient(colors: [ShmandelColors.accent.opacity(candlePulse * 0.85), .clear]),
+                                center: c2,
+                                startRadius: 0,
+                                endRadius: r2
+                            )
+                        )
+                    }
+                }
             }
             .ignoresSafeArea()
         }

@@ -26,18 +26,18 @@ jobs:
               for x in range(W):
                   dx = (x - W/2) / (W/2)
                   d = math.hypot(dx, dy)
-                  # Dark violet background #090711 with glowing #B388FF orb
+                  # Burgundy-obsidian background #0C080A with warm gold #E0B36A glow
                   glow = max(0.0, 1.0 - d * 1.15) ** 2.2
-                  r = int(min(255, 9 + glow * 170))
-                  g = int(min(255, 7 + glow * 129))
-                  b = int(min(255, 17 + glow * 238))
+                  r = int(min(255, 12 + glow * 212))
+                  g = int(min(255, 8 + glow * 171))
+                  b = int(min(255, 10 + glow * 96))
                   # Dual polaroid frames in center
                   in_left = (-0.42 <= dx <= -0.05) and (-0.34 <= dy <= 0.34)
                   in_right = (0.05 <= dx <= 0.42) and (-0.34 <= dy <= 0.34)
                   border_l = in_left and (abs(dx - (-0.42)) < 0.03 or abs(dx - (-0.05)) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
                   border_r = in_right and (abs(dx - 0.05) < 0.03 or abs(dx - 0.42) < 0.03 or abs(dy - (-0.34)) < 0.03 or abs(dy - 0.34) < 0.03)
                   if border_l or border_r:
-                      r, g, b = 247, 245, 252
+                      r, g, b = 250, 243, 234
                   row.extend((r, g, b, 255))
               rows.append(bytes(row))
           raw = b"".join(rows)

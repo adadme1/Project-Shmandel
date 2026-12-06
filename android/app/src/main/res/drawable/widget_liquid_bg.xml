@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Translucent smoked amethyst-obsidian base -->
+    <!-- Translucent smoked burgundy-obsidian glass -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:type="linear"
                 android:angle="135"
-                android:startColor="#E0241B3B"
-                android:centerColor="#D6151221"
-                android:endColor="#E30B0814" />
+                android:startColor="#E03A1927"
+                android:centerColor="#D81A1015"
+                android:endColor="#E60C080A" />
             <corners android:radius="26dp" />
             <stroke
                 android:width="1dp"
-                android:color="#52B388FF" />
+                android:color="#5CE0B36A" />
         </shape>
     </item>
-    <!-- Top specular glass sheen -->
+    <!-- Top specular candlelight sheen -->
     <item
         android:top="1dp"
         android:left="1dp"
@@ -25,8 +25,8 @@
             <gradient
                 android:type="linear"
                 android:angle="270"
-                android:startColor="#24FFFFFF"
-                android:endColor="#00FFFFFF" />
+                android:startColor="#24FAF3EA"
+                android:endColor="#00FAF3EA" />
             <corners
                 android:topLeftRadius="25dp"
                 android:topRightRadius="25dp" />

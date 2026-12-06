@@ -11,6 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,30 +43,33 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shmandel.app.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 object ShmandelColors {
-    val Background = Color(0xFF090711)
-    val Surface = Color(0xFF151221)
-    val SurfaceVariant = Color(0xFF1F1A30)
-    val SurfaceElevated = Color(0xFF2B2342)
-    val OnBackground = Color(0xFFF7F5FC)
-    val OnSurfaceMuted = Color(0xFFA098B8)
-    val Outline = Color(0xFF332A4D)
-    val Accent = Color(0xFFB388FF)
-    val OnAccent = Color(0xFF120826)
-    const val ACCENT_HEX = "#B388FF"
-    const val SURFACE_HEX = "#1F1A30"
-    const val MUTED_HEX = "#A098B8"
-    const val INK_HEX = "#F7F5FC"
+    val Background = Color(0xFF0C080A)
+    val Surface = Color(0xFF1A1015)
+    val SurfaceVariant = Color(0xFF29161F)
+    val SurfaceElevated = Color(0xFF3C1D2B)
+    val OnBackground = Color(0xFFFAF3EA)
+    val OnSurfaceMuted = Color(0xFFC4B0B8)
+    val Outline = Color(0xFF4A2736)
+    val Accent = Color(0xFFE0B36A)
+    val OnAccent = Color(0xFF170E07)
+    const val ACCENT_HEX = "#E0B36A"
+    const val SURFACE_HEX = "#29161F"
+    const val MUTED_HEX = "#C4B0B8"
+    const val INK_HEX = "#FAF3EA"
 }
 
 private val DarkScheme = darkColorScheme(
@@ -175,114 +180,98 @@ fun ShmandelTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * Alive, smoothly animated purple aurora backdrop so translucent Liquid Glass
- * panels refract shifting luminous light at 60fps with seamless harmonic loops.
+ * Slightly blurred, slowly breathing candlelight-and-velvet-rose animated backdrop
+ * with warm flickering ambient light refracting behind the Liquid Glass panels.
  */
 @Composable
 fun LiquidBackdrop(modifier: Modifier = Modifier) {
     val bg = ShmandelColors.Background
     val accent = ShmandelColors.Accent
-    val elevated = ShmandelColors.SurfaceElevated
-    val ink = ShmandelColors.OnBackground
+    val wine = ShmandelColors.SurfaceElevated
 
-    val transition = rememberInfiniteTransition(label = "liquidAurora")
-    val phaseA by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "candlelightBackdrop")
+    val driftPhase by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12000, easing = LinearEasing),
+            animation = tween(durationMillis = 24000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "phaseA",
+        label = "driftPhase",
     )
-    val phaseB by transition.animateFloat(
+    val flickerPhase by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16500, easing = LinearEasing),
+            animation = tween(durationMillis = 7000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "phaseB",
-    )
-    val phaseC by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 21000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "phaseC",
+        label = "flickerPhase",
     )
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(bg)
+    val zoom = 1.13f + 0.05f * sin(driftPhase)
+    val panX = 28f * cos(driftPhase)
+    val panY = 22f * sin(driftPhase * 0.5f)
+    val candlePulse = 0.14f + 0.06f * sin(flickerPhase)
 
-        val w = size.width
-        val h = size.height
-
-        // Orb 1: Luminous top-right violet bloom drifting along an organic figure-8
-        val c1 = Offset(
-            x = w * (0.76f + 0.16f * cos(phaseA)),
-            y = h * (0.14f + 0.08f * sin(phaseA * 2f)),
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(bg),
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.bg_candlelight),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = panX
+                    translationY = panY
+                }
+                .blur(10.dp),
         )
-        val r1 = w * (0.86f + 0.10f * sin(phaseB))
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.08f), Color.Transparent),
+
+        // Moody wine-noir vignette + warm drifting candlelight glow
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        bg.copy(alpha = 0.54f),
+                        wine.copy(alpha = 0.34f),
+                        bg.copy(alpha = 0.68f),
+                    )
+                )
+            )
+            val c1 = Offset(
+                x = size.width * (0.78f + 0.08f * cos(flickerPhase)),
+                y = size.height * (0.20f + 0.05f * sin(driftPhase)),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = candlePulse), Color.Transparent),
+                    center = c1,
+                    radius = size.width * 0.75f,
+                ),
+                radius = size.width * 0.75f,
                 center = c1,
-                radius = r1,
-            ),
-            radius = r1,
-            center = c1,
-        )
-
-        // Orb 2: Deep mid-left amethyst wave
-        val c2 = Offset(
-            x = w * (0.18f + 0.18f * sin(phaseB)),
-            y = h * (0.46f + 0.11f * cos(phaseB)),
-        )
-        val r2 = w * (0.92f + 0.08f * cos(phaseA))
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.24f), elevated.copy(alpha = 0.35f), Color.Transparent),
+            )
+            val c2 = Offset(
+                x = size.width * (0.22f + 0.08f * sin(driftPhase)),
+                y = size.height * (0.80f + 0.05f * cos(flickerPhase)),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = candlePulse * 0.85f), Color.Transparent),
+                    center = c2,
+                    radius = size.width * 0.70f,
+                ),
+                radius = size.width * 0.70f,
                 center = c2,
-                radius = r2,
-            ),
-            radius = r2,
-            center = c2,
-        )
-
-        // Orb 3: Lower-right glowing lavender mist behind the Liquid Glass dock
-        val c3 = Offset(
-            x = w * (0.68f + 0.20f * cos(phaseC)),
-            y = h * (0.84f + 0.09f * sin(phaseC)),
-        )
-        val r3 = w * (0.82f + 0.12f * sin(phaseA))
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.28f), Color.Transparent),
-                center = c3,
-                radius = r3,
-            ),
-            radius = r3,
-            center = c3,
-        )
-
-        // Orb 4: Soft pearlescent highlight drift for extra glass refraction depth
-        val c4 = Offset(
-            x = w * (0.45f + 0.25f * sin(phaseC)),
-            y = h * (0.28f + 0.16f * cos(phaseA)),
-        )
-        val r4 = w * 0.55f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(ink.copy(alpha = 0.09f), Color.Transparent),
-                center = c4,
-                radius = r4,
-            ),
-            radius = r4,
-            center = c4,
-        )
+            )
+        }
     }
 }
 

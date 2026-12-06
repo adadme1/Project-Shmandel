@@ -9,16 +9,31 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
-    func requestOneShotLocation() async throws -> CLLocationCoordinate2D {
+    func requestOneShotLocation(timeoutSeconds: Double = 2.5) async throws -> CLLocationCoordinate2D {
+        if let cached = manager.location, abs(cached.timestamp.timeIntervalSinceNow) < 60 {
+            return cached.coordinate
+        }
         if manager.authorizationStatus == .notDetermined {
             manager.requestWhenInUseAuthorization()
         }
-        return try await withCheckedThrowingContinuation { cont in
-            self.continuation = cont
-            self.manager.requestLocation()
+        return try await withThrowingTaskGroup(of: CLLocationCoordinate2D.self) { group in
+            group.addTask { @MainActor in
+                try await withCheckedThrowingContinuation { cont in
+                    self.continuation = cont
+                    self.manager.requestLocation()
+                }
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
+                throw URLError(.timedOut)
+            }
+            let result = try await group.next()!
+            group.cancelAll()
+            self.continuation = nil
+            return result
         }
     }
 

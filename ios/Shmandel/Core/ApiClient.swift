@@ -10,7 +10,11 @@ enum ApiError: LocalizedError {
         switch self {
         case .invalidURL: return "Invalid server URL. Check Settings."
         case .locked: return "Partner photo is still developing."
-        case .httpStatus(let code, let msg): return "Server error (\(code)): \(msg)"
+        case .httpStatus(let code, let msg):
+            if msg.contains("<html") || msg.contains("<!DOCTYPE") {
+                return "Server error (\(code)): Backend unreachable"
+            }
+            return "Server error (\(code)): \(msg.prefix(160))"
         }
     }
 }

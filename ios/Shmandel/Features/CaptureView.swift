@@ -1,8 +1,9 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 import UIKit
 
-private func prepareUploadImage(_ image: UIImage, mirrorHorizontally: Bool, maxDimension: CGFloat = 1440) -> UIImage {
+private func prepareUploadImage(_ image: UIImage, mirrorHorizontally: Bool = false, maxDimension: CGFloat = 1440) -> UIImage {
     let origSize = image.size
     let maxSide = max(origSize.width, origSize.height)
     let scale = maxSide > maxDimension ? (maxDimension / maxSide) : 1.0
@@ -24,46 +25,257 @@ private func prepareUploadImage(_ image: UIImage, mirrorHorizontally: Bool, maxD
     }
 }
 
-struct CameraPickerRepresentable: UIViewControllerRepresentable {
-    let onPicked: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
+final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
+    let session = AVCaptureSession()
+    private let photoOutput = AVCapturePhotoOutput()
+    private let sessionQueue = DispatchQueue(label: "com.shmandel.camera")
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    @Published var position: AVCaptureDevice.Position = .back
+    @Published var flashMode: AVCaptureDevice.FlashMode = .auto
+    @Published var isCapturing = false
+    @Published var permissionDenied = false
 
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
-        if picker.sourceType == .camera {
-            picker.cameraCaptureMode = .photo
+    private var onCaptured: ((UIImage) -> Void)?
+
+    func start() {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            configureAndRun()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                if granted {
+                    self.configureAndRun()
+                } else {
+                    DispatchQueue.main.async { self.permissionDenied = true }
+                }
+            }
+        default:
+            DispatchQueue.main.async { self.permissionDenied = true }
         }
-        picker.modalPresentationStyle = .fullScreen
-        picker.delegate = context.coordinator
-        return picker
     }
 
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-
-    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        let parent: CameraPickerRepresentable
-        init(_ parent: CameraPickerRepresentable) { self.parent = parent }
-
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let img = info[.originalImage] as? UIImage {
-                var isFront = (picker.sourceType == .camera && picker.cameraDevice == .front)
-                if !isFront, let meta = info[.mediaMetadata] as? [String: Any],
-                   let exif = meta["{Exif}"] as? [String: Any],
-                   let lens = exif["LensModel"] as? String {
-                    isFront = lens.localizedCaseInsensitiveContains("front")
-                }
-                let processed = prepareUploadImage(img, mirrorHorizontally: isFront)
-                parent.onPicked(processed)
+    func stop() {
+        sessionQueue.async {
+            if self.session.isRunning {
+                self.session.stopRunning()
             }
-            parent.dismiss()
         }
+    }
 
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            parent.dismiss()
+    func flipCamera() {
+        let next: AVCaptureDevice.Position = (position == .back) ? .front : .back
+        DispatchQueue.main.async { self.position = next }
+        sessionQueue.async {
+            self.reconfigureInput(position: next)
         }
+    }
+
+    func cycleFlash() {
+        let next: AVCaptureDevice.FlashMode
+        switch flashMode {
+        case .auto: next = .on
+        case .on: next = .off
+        default: next = .auto
+        }
+        DispatchQueue.main.async { self.flashMode = next }
+    }
+
+    func capturePhoto(completion: @escaping (UIImage) -> Void) {
+        guard !isCapturing else { return }
+        DispatchQueue.main.async { self.isCapturing = true }
+        self.onCaptured = completion
+
+        let currentPos = self.position
+        let currentFlash = self.flashMode
+
+        sessionQueue.async {
+            if let conn = self.photoOutput.connection(with: .video) {
+                if conn.isVideoOrientationSupported {
+                    conn.videoOrientation = .portrait
+                }
+                if conn.isVideoMirroringSupported {
+                    conn.isVideoMirrored = (currentPos == .front)
+                }
+            }
+            let settings = AVCapturePhotoSettings()
+            if self.photoOutput.supportedFlashModes.contains(currentFlash) && currentPos == .back {
+                settings.flashMode = currentFlash
+            }
+            self.photoOutput.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    private func configureAndRun() {
+        sessionQueue.async {
+            if self.session.inputs.isEmpty {
+                self.session.beginConfiguration()
+                self.session.sessionPreset = .photo
+                if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: self.position),
+                   let input = try? AVCaptureDeviceInput(device: device),
+                   self.session.canAddInput(input) {
+                    self.session.addInput(input)
+                }
+                if self.session.canAddOutput(self.photoOutput) {
+                    self.session.addOutput(self.photoOutput)
+                }
+                self.session.commitConfiguration()
+            }
+            if !self.session.isRunning {
+                self.session.startRunning()
+            }
+        }
+    }
+
+    private func reconfigureInput(position: AVCaptureDevice.Position) {
+        session.beginConfiguration()
+        for input in session.inputs {
+            session.removeInput(input)
+        }
+        if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
+           let input = try? AVCaptureDeviceInput(device: device),
+           session.canAddInput(input) {
+            session.addInput(input)
+        }
+        session.commitConfiguration()
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        defer {
+            DispatchQueue.main.async { self.isCapturing = false }
+        }
+        guard error == nil,
+              let data = photo.fileDataRepresentation(),
+              let raw = UIImage(data: data) else { return }
+
+        let processed = prepareUploadImage(raw, mirrorHorizontally: false, maxDimension: 1440)
+        DispatchQueue.main.async {
+            self.onCaptured?(processed)
+            self.onCaptured = nil
+        }
+    }
+}
+
+private final class PreviewUIView: UIView {
+    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    var videoPreviewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+}
+
+private struct CameraPreviewRepresentable: UIViewRepresentable {
+    let session: AVCaptureSession
+
+    func makeUIView(context: Context) -> PreviewUIView {
+        let view = PreviewUIView()
+        view.backgroundColor = .black
+        view.videoPreviewLayer.session = session
+        view.videoPreviewLayer.videoGravity = .resizeAspectFill
+        return view
+    }
+
+    func updateUIView(_ uiView: PreviewUIView, context: Context) {}
+}
+
+struct NativeCameraView: View {
+    let onCaptured: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var controller = CameraController()
+
+    private var flashIcon: String {
+        switch controller.flashMode {
+        case .on: return "bolt.fill"
+        case .off: return "bolt.slash.fill"
+        default: return "bolt.badge.a.fill"
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            if controller.permissionDenied {
+                VStack(spacing: 14) {
+                    Image(systemName: "camera.fill")
+                        .font(.system(size: 36))
+                        .foregroundColor(ShmandelColors.accent)
+                    Text("Camera access is disabled in iOS Settings.")
+                        .foregroundColor(.white)
+                    Button("Close") { dismiss() }
+                        .foregroundColor(ShmandelColors.accent)
+                }
+            } else {
+                CameraPreviewRepresentable(session: controller.session)
+                    .ignoresSafeArea()
+
+                VStack {
+                    HStack {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(12)
+                                .background(Color.black.opacity(0.45))
+                                .clipShape(Circle())
+                        }
+                        Spacer()
+                        if controller.position == .back {
+                            Button {
+                                controller.cycleFlash()
+                            } label: {
+                                Image(systemName: flashIcon)
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundColor(controller.flashMode == .on ? ShmandelColors.accent : .white)
+                                    .padding(12)
+                                    .background(Color.black.opacity(0.45))
+                                    .clipShape(Circle())
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+
+                    Spacer()
+
+                    HStack {
+                        Spacer()
+                            .frame(width: 52)
+                        Spacer()
+                        Button {
+                            controller.capturePhoto { image in
+                                onCaptured(image)
+                                dismiss()
+                            }
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .stroke(Color.white, lineWidth: 4)
+                                    .frame(width: 76, height: 76)
+                                Circle()
+                                    .fill(controller.isCapturing ? ShmandelColors.accent : Color.white)
+                                    .frame(width: 64, height: 64)
+                            }
+                        }
+                        .disabled(controller.isCapturing)
+                        Spacer()
+                        Button {
+                            controller.flipCamera()
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 52, height: 52)
+                                .background(Color.black.opacity(0.45))
+                                .clipShape(Circle())
+                        }
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.bottom, 36)
+                }
+            }
+        }
+        .onAppear { controller.start() }
+        .onDisappear { controller.stop() }
+        .statusBarHidden(true)
     }
 }
 
@@ -92,11 +304,24 @@ struct CaptureView: View {
                         LiquidGlassCard {
                             VStack(spacing: 14) {
                                 if let img = capturedImage {
-                                    Image(uiImage: img)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(height: 300)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    ZStack(alignment: .topTrailing) {
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(height: 300)
+                                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                        Button {
+                                            capturedImage = prepareUploadImage(img, mirrorHorizontally: true, maxDimension: 1440)
+                                        } label: {
+                                            Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right.fill")
+                                                .font(.system(size: 13, weight: .semibold))
+                                                .foregroundColor(.white)
+                                                .padding(8)
+                                                .background(Color.black.opacity(0.55))
+                                                .clipShape(Circle())
+                                        }
+                                        .padding(10)
+                                    }
                                 } else {
                                     VStack(spacing: 10) {
                                         Image(systemName: "camera.aperture")
@@ -195,10 +420,9 @@ struct CaptureView: View {
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
-                CameraPickerRepresentable { image in
+                NativeCameraView { image in
                     capturedImage = image
                 }
-                .ignoresSafeArea()
             }
             .onChange(of: selectedPhotoItem) { newItem in
                 guard let newItem else { return }

@@ -64,13 +64,19 @@ class ShmandelPolaroidWidget : GlanceAppWidget() {
         val frameMode = ShmandelWidgetState.getPolaroidFrameMode(app)
 
         // Strict Coil cap: <=2 bitmaps, 400x400 INEXACT allowHardware(false), CRYSTALLIZED relics only.
-        val u1Bitmap = selected?.u1Thumb?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
-        val u2Bitmap = selected?.u2Thumb?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
+        // For spicy relics, load ONLY blurred thumbnails (never clear thumbs).
+        val u1Bitmap = selected?.let {
+            if (it.isSpicy) it.u1BlurThumb else it.u1Thumb
+        }?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
+        val u2Bitmap = selected?.let {
+            if (it.isSpicy) it.u2BlurThumb else it.u2Thumb
+        }?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
 
         provideContent {
             val size = LocalSize.current
             val isSmall = size.width < 210.dp && size.height < 200.dp
             val isLarge = size.height >= 210.dp
+            val isSpicy = selected?.isSpicy == true
             val rootIntent = if (selected != null) {
                 openCodexIntent(context, selected.id)
             } else {
@@ -80,7 +86,9 @@ class ShmandelPolaroidWidget : GlanceAppWidget() {
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(ImageProvider(R.drawable.widget_liquid_bg))
+                    .background(
+                        ImageProvider(if (isSpicy) R.drawable.widget_redroom_bg else R.drawable.widget_liquid_bg)
+                    )
                     .clickable(actionStartActivity(rootIntent))
                     .padding(if (isSmall) 10.dp else 12.dp),
             ) {
@@ -128,11 +136,16 @@ private fun PolaroidSmallBody(
     u1Bitmap: Bitmap?,
     u2Bitmap: Bitmap?,
 ) {
+    val isSpicy = relic.isSpicy
     val isUnseen = !ShmandelWidgetState.isRelicSeen(context, relic.id)
-    val activeCaption = when (frameMode) {
-        1 -> relic.u1Caption?.takeIf { it.isNotBlank() }
-        2 -> relic.u2Caption?.takeIf { it.isNotBlank() }
-        else -> formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+    val activeCaption = if (isSpicy) {
+        "Velvet Relic · Hold in app"
+    } else {
+        when (frameMode) {
+            1 -> relic.u1Caption?.takeIf { it.isNotBlank() }
+            2 -> relic.u2Caption?.takeIf { it.isNotBlank() }
+            else -> formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+        }
     }
     val dateLabel = ShmandelWidgetState.formatFilmDate(relic.crystallizedAtEpochMs ?: relic.expiresAtEpochMs)
     val modeLabel = when (frameMode) {
@@ -145,17 +158,19 @@ private fun PolaroidSmallBody(
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ImageProvider(R.drawable.widget_polaroid_paper))
+                .background(
+                    ImageProvider(if (isSpicy) R.drawable.widget_redroom_polaroid_paper else R.drawable.widget_polaroid_paper)
+                )
                 .padding(5.dp),
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                 when (frameMode) {
-                    1 -> PolaroidPhotoFrame(u1Bitmap, GlanceModifier.fillMaxSize())
-                    2 -> PolaroidPhotoFrame(u2Bitmap, GlanceModifier.fillMaxSize())
+                    1 -> PolaroidPhotoFrame(u1Bitmap, GlanceModifier.fillMaxSize(), isSpicy = isSpicy)
+                    2 -> PolaroidPhotoFrame(u2Bitmap, GlanceModifier.fillMaxSize(), isSpicy = isSpicy)
                     else -> {
-                        PolaroidPhotoFrame(u1Bitmap, GlanceModifier.defaultWeight().fillMaxHeight())
+                        PolaroidPhotoFrame(u1Bitmap, GlanceModifier.defaultWeight().fillMaxHeight(), isSpicy = isSpicy)
                         Spacer(modifier = GlanceModifier.width(3.dp))
-                        PolaroidPhotoFrame(u2Bitmap, GlanceModifier.defaultWeight().fillMaxHeight())
+                        PolaroidPhotoFrame(u2Bitmap, GlanceModifier.defaultWeight().fillMaxHeight(), isSpicy = isSpicy)
                     }
                 }
             }
@@ -171,7 +186,7 @@ private fun PolaroidSmallBody(
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.OnAccent),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnAccent),
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Serif,
                         fontStyle = FontStyle.Italic,
@@ -182,7 +197,7 @@ private fun PolaroidSmallBody(
                     text = dateLabel,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.SurfaceElevated),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.SurfaceElevated),
                         fontSize = 7.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -195,7 +210,9 @@ private fun PolaroidSmallBody(
             modifier = GlanceModifier.fillMaxWidth().padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isUnseen) {
+            if (isSpicy) {
+                WidgetStatusPill("RED ROOM", highlighted = true, spicy = true)
+            } else if (isUnseen) {
                 WidgetStatusPill("NEW", highlighted = true)
             }
             Spacer(modifier = GlanceModifier.defaultWeight())
@@ -210,6 +227,7 @@ private fun PolaroidSmallBody(
                     ),
                     size = 20.dp,
                     accent = true,
+                    spicy = isSpicy,
                 )
                 Spacer(modifier = GlanceModifier.width(3.dp))
             }
@@ -236,24 +254,28 @@ private fun PolaroidSmallBody(
 }
 
 @Composable
-private fun PolaroidPhotoFrame(bitmap: Bitmap?, modifier: GlanceModifier) {
+private fun PolaroidPhotoFrame(bitmap: Bitmap?, modifier: GlanceModifier, isSpicy: Boolean = false) {
     Box(
         modifier = modifier
-            .background(ShmandelColors.SurfaceVariant)
+            .background(if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.SurfaceVariant)
             .cornerRadius(4.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
             Image(
                 provider = ImageProvider(bitmap),
-                contentDescription = "Relic thumbnail",
+                contentDescription = if (isSpicy) "Red Room blurred thumbnail" else "Relic thumbnail",
                 contentScale = ContentScale.Crop,
                 modifier = GlanceModifier.fillMaxSize().cornerRadius(4.dp),
             )
         } else {
             Text(
-                text = "···",
-                style = TextStyle(color = ColorProvider(ShmandelColors.OnSurfaceMuted), fontSize = 12.sp),
+                text = if (isSpicy) "RED ROOM" else "···",
+                style = TextStyle(
+                    color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnSurfaceMuted),
+                    fontSize = if (isSpicy) 8.5.sp else 12.sp,
+                    fontWeight = if (isSpicy) FontWeight.Bold else FontWeight.Normal,
+                ),
             )
         }
     }
@@ -268,10 +290,15 @@ private fun PolaroidMediumBody(
     u1Bitmap: Bitmap?,
     u2Bitmap: Bitmap?,
 ) {
+    val isSpicy = relic.isSpicy
     val count = snapshot.recentRelics.size.coerceAtLeast(1)
     val isUnseen = !ShmandelWidgetState.isRelicSeen(context, relic.id)
     val dateLabel = ShmandelWidgetState.formatFilmDate(relic.crystallizedAtEpochMs ?: relic.expiresAtEpochMs)
-    val caption = formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+    val caption = if (isSpicy) {
+        "Velvet Relic · Hold in app"
+    } else {
+        formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+    }
     val codexAction = actionStartActivity(openCodexIntent(context, relic.id))
     val cameraAction = actionStartActivity(openCaptureIntent(context, source = "camera"))
     val libraryAction = actionStartActivity(openCaptureIntent(context, source = "library"))
@@ -283,11 +310,14 @@ private fun PolaroidMediumBody(
         ) {
             WidgetStatusPill(
                 text = when {
+                    isSpicy && isUnseen -> "RED ROOM · NEW"
+                    isSpicy -> "RED ROOM"
                     isUnseen -> "NEW · Polaroid"
                     count > 1 -> "Polaroid ${relicIndex + 1}/$count"
                     else -> "Polaroid"
                 },
-                highlighted = isUnseen,
+                highlighted = isUnseen || isSpicy,
+                spicy = isSpicy,
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             val toast = snapshot.actionFeedback
@@ -298,7 +328,7 @@ private fun PolaroidMediumBody(
                     text = dateLabel,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.Accent),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -317,6 +347,7 @@ private fun PolaroidMediumBody(
                     ),
                     size = 20.dp,
                     accent = true,
+                    spicy = isSpicy,
                 )
                 Spacer(modifier = GlanceModifier.width(3.dp))
             }
@@ -363,12 +394,14 @@ private fun PolaroidMediumBody(
                 PolaroidPrintCard(
                     bitmap = u1Bitmap,
                     chinHeight = 10.dp,
+                    isSpicy = isSpicy,
                     modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 PolaroidPrintCard(
                     bitmap = u2Bitmap,
                     chinHeight = 10.dp,
+                    isSpicy = isSpicy,
                     modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                 )
             }
@@ -382,7 +415,7 @@ private fun PolaroidMediumBody(
                     modifier = GlanceModifier
                         .fillMaxWidth()
                         .defaultWeight()
-                        .background(ImageProvider(R.drawable.widget_pill_accent))
+                        .background(ImageProvider(if (isSpicy) R.drawable.widget_redroom_pill_accent else R.drawable.widget_pill_accent))
                         .clickable(cameraAction),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -390,7 +423,7 @@ private fun PolaroidMediumBody(
                         text = "Snap",
                         maxLines = 1,
                         style = TextStyle(
-                            color = ColorProvider(ShmandelColors.OnAccent),
+                            color = ColorProvider(if (isSpicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnAccent),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -426,7 +459,13 @@ private fun PolaroidMediumBody(
             text = caption ?: "Tap frames to open in Codex",
             maxLines = 1,
             style = TextStyle(
-                color = ColorProvider(if (caption != null) ShmandelColors.OnBackground else ShmandelColors.OnSurfaceMuted),
+                color = ColorProvider(
+                    when {
+                        isSpicy -> ShmandelColors.SpicyAccentGlow
+                        caption != null -> ShmandelColors.OnBackground
+                        else -> ShmandelColors.OnSurfaceMuted
+                    }
+                ),
                 fontSize = 11.sp,
                 fontFamily = if (caption != null) FontFamily.Serif else FontFamily.SansSerif,
                 fontStyle = if (caption != null) FontStyle.Italic else FontStyle.Normal,
@@ -444,10 +483,15 @@ private fun PolaroidLargeBody(
     u1Bitmap: Bitmap?,
     u2Bitmap: Bitmap?,
 ) {
+    val isSpicy = relic.isSpicy
     val count = snapshot.recentRelics.size.coerceAtLeast(1)
     val isUnseen = !ShmandelWidgetState.isRelicSeen(context, relic.id)
     val dateLabel = ShmandelWidgetState.formatFilmDate(relic.crystallizedAtEpochMs ?: relic.expiresAtEpochMs)
-    val caption = formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+    val caption = if (isSpicy) {
+        "Velvet Relic · Hold in app"
+    } else {
+        formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+    }
     val codexAction = actionStartActivity(openCodexIntent(context, relic.id))
     val cameraAction = actionStartActivity(openCaptureIntent(context, source = "camera"))
     val libraryAction = actionStartActivity(openCaptureIntent(context, source = "library"))
@@ -459,11 +503,14 @@ private fun PolaroidLargeBody(
         ) {
             WidgetStatusPill(
                 text = when {
+                    isSpicy && isUnseen -> "RED ROOM · NEW"
+                    isSpicy -> "RED ROOM"
                     isUnseen -> "NEW · Polaroid"
                     count > 1 -> "Polaroid ${relicIndex + 1}/$count"
                     else -> "Polaroid"
                 },
-                highlighted = isUnseen,
+                highlighted = isUnseen || isSpicy,
+                spicy = isSpicy,
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             val toast = snapshot.actionFeedback
@@ -474,7 +521,7 @@ private fun PolaroidLargeBody(
                     text = dateLabel,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.Accent),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -493,6 +540,7 @@ private fun PolaroidLargeBody(
                     ),
                     size = 22.dp,
                     accent = true,
+                    spicy = isSpicy,
                 )
                 Spacer(modifier = GlanceModifier.width(3.dp))
             }
@@ -534,16 +582,18 @@ private fun PolaroidLargeBody(
         ) {
             PolaroidPrintCard(
                 bitmap = u1Bitmap,
-                caption = relic.u1Caption,
+                caption = if (isSpicy) null else relic.u1Caption,
                 dateStamp = dateLabel,
                 chinHeight = 22.dp,
+                isSpicy = isSpicy,
                 modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
             )
             Spacer(modifier = GlanceModifier.width(10.dp))
             PolaroidPrintCard(
                 bitmap = u2Bitmap,
-                caption = relic.u2Caption,
+                caption = if (isSpicy) null else relic.u2Caption,
                 chinHeight = 22.dp,
+                isSpicy = isSpicy,
                 modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
             )
         }
@@ -553,14 +603,14 @@ private fun PolaroidLargeBody(
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .background(ImageProvider(R.drawable.widget_card_glass))
+                    .background(ImageProvider(if (isSpicy) R.drawable.widget_redroom_card_glass else R.drawable.widget_card_glass))
                     .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
                 Text(
-                    text = "\"$caption\"",
+                    text = if (isSpicy) caption else "\"$caption\"",
                     maxLines = 2,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.OnBackground),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnBackground),
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Serif,
                         fontStyle = FontStyle.Italic,
@@ -595,6 +645,7 @@ private fun PolaroidLargeBody(
                 text = "Camera",
                 compact = true,
                 onClick = cameraAction,
+                spicy = isSpicy,
             )
         }
     }

@@ -326,7 +326,7 @@ struct CodexMapView: View {
     @FocusState private var searchFocused: Bool
 
     private var litRelicCount: Int {
-        store.relics.filter { $0.status == "CRYSTALLIZED" && $0.lat != nil && $0.lng != nil }.count
+        store.relics.filter { $0.status == "CRYSTALLIZED" && !$0.spicy && $0.lat != nil && $0.lng != nil }.count
     }
 
     private var pins: [MapPinItem] {
@@ -339,7 +339,7 @@ struct CodexMapView: View {
                 kind: .spot(SpotEntityPlaceholder(spot: s))
             ))
         }
-        for r in store.relics where r.status == "CRYSTALLIZED" {
+        for r in store.relics where r.status == "CRYSTALLIZED" && !r.spicy {
             if let lat = r.lat, let lng = r.lng {
                 result.append(MapPinItem(
                     id: "relic-\(r.id)",

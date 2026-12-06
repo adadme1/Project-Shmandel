@@ -417,6 +417,50 @@ struct WidgetRelicItem: Codable, Equatable, Identifiable {
     let u2ThumbFilename: String?
     let dateLabel: String
     let crystallizedAt: Date?
+    let isSpicy: Bool
+    let u1BlurThumbFilename: String?
+    let u2BlurThumbFilename: String?
+
+    init(
+        id: String,
+        caption: String?,
+        u1Caption: String?,
+        u2Caption: String?,
+        u1ThumbFilename: String?,
+        u2ThumbFilename: String?,
+        dateLabel: String,
+        crystallizedAt: Date?,
+        isSpicy: Bool = false,
+        u1BlurThumbFilename: String? = nil,
+        u2BlurThumbFilename: String? = nil
+    ) {
+        self.id = id
+        self.caption = caption
+        self.u1Caption = u1Caption
+        self.u2Caption = u2Caption
+        self.u1ThumbFilename = u1ThumbFilename
+        self.u2ThumbFilename = u2ThumbFilename
+        self.dateLabel = dateLabel
+        self.crystallizedAt = crystallizedAt
+        self.isSpicy = isSpicy
+        self.u1BlurThumbFilename = u1BlurThumbFilename
+        self.u2BlurThumbFilename = u2BlurThumbFilename
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        caption = try c.decodeIfPresent(String.self, forKey: .caption)
+        u1Caption = try c.decodeIfPresent(String.self, forKey: .u1Caption)
+        u2Caption = try c.decodeIfPresent(String.self, forKey: .u2Caption)
+        u1ThumbFilename = try c.decodeIfPresent(String.self, forKey: .u1ThumbFilename)
+        u2ThumbFilename = try c.decodeIfPresent(String.self, forKey: .u2ThumbFilename)
+        dateLabel = try c.decode(String.self, forKey: .dateLabel)
+        crystallizedAt = try c.decodeIfPresent(Date.self, forKey: .crystallizedAt)
+        isSpicy = try c.decodeIfPresent(Bool.self, forKey: .isSpicy) ?? false
+        u1BlurThumbFilename = try c.decodeIfPresent(String.self, forKey: .u1BlurThumbFilename)
+        u2BlurThumbFilename = try c.decodeIfPresent(String.self, forKey: .u2BlurThumbFilename)
+    }
 }
 
 struct WidgetSpotItem: Codable, Equatable, Identifiable {
@@ -438,6 +482,7 @@ struct WidgetWaypointItem: Codable, Equatable, Identifiable {
 struct WidgetSnapshot: Codable, Equatable {
     let state: WidgetPriorityState
     let relicId: String?
+    let pendingIsSpicy: Bool
     let expiresAt: Date?
     let waitingPartnerRelicCount: Int
     let questId: String?
@@ -465,10 +510,106 @@ struct WidgetSnapshot: Codable, Equatable {
     let u2ThumbFilename: String?
     let updatedAt: Date
 
+    init(
+        state: WidgetPriorityState,
+        relicId: String?,
+        pendingIsSpicy: Bool = false,
+        expiresAt: Date?,
+        waitingPartnerRelicCount: Int,
+        questId: String?,
+        questTitle: String?,
+        questClue: String?,
+        questFogOfWar: Bool,
+        questCurrentStep: Int,
+        questTotalSteps: Int,
+        questUnlockedWaypoints: [WidgetWaypointItem],
+        draftId: String?,
+        draftStatus: String?,
+        draftFogOfWar: Bool,
+        draftPartnerLocked: Bool,
+        draftMyLocked: Bool,
+        draftCandidates: [WidgetSpotItem],
+        recentRelics: [WidgetRelicItem],
+        totalRelicCount: Int,
+        hasUnseenRelic: Bool,
+        unseenRelicCount: Int,
+        hasUnseenQuest: Bool,
+        hasUnseenDraft: Bool,
+        syncError: String?,
+        caption: String?,
+        u1ThumbFilename: String?,
+        u2ThumbFilename: String?,
+        updatedAt: Date
+    ) {
+        self.state = state
+        self.relicId = relicId
+        self.pendingIsSpicy = pendingIsSpicy
+        self.expiresAt = expiresAt
+        self.waitingPartnerRelicCount = waitingPartnerRelicCount
+        self.questId = questId
+        self.questTitle = questTitle
+        self.questClue = questClue
+        self.questFogOfWar = questFogOfWar
+        self.questCurrentStep = questCurrentStep
+        self.questTotalSteps = questTotalSteps
+        self.questUnlockedWaypoints = questUnlockedWaypoints
+        self.draftId = draftId
+        self.draftStatus = draftStatus
+        self.draftFogOfWar = draftFogOfWar
+        self.draftPartnerLocked = draftPartnerLocked
+        self.draftMyLocked = draftMyLocked
+        self.draftCandidates = draftCandidates
+        self.recentRelics = recentRelics
+        self.totalRelicCount = totalRelicCount
+        self.hasUnseenRelic = hasUnseenRelic
+        self.unseenRelicCount = unseenRelicCount
+        self.hasUnseenQuest = hasUnseenQuest
+        self.hasUnseenDraft = hasUnseenDraft
+        self.syncError = syncError
+        self.caption = caption
+        self.u1ThumbFilename = u1ThumbFilename
+        self.u2ThumbFilename = u2ThumbFilename
+        self.updatedAt = updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        state = try c.decode(WidgetPriorityState.self, forKey: .state)
+        relicId = try c.decodeIfPresent(String.self, forKey: .relicId)
+        pendingIsSpicy = try c.decodeIfPresent(Bool.self, forKey: .pendingIsSpicy) ?? false
+        expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
+        waitingPartnerRelicCount = try c.decodeIfPresent(Int.self, forKey: .waitingPartnerRelicCount) ?? 0
+        questId = try c.decodeIfPresent(String.self, forKey: .questId)
+        questTitle = try c.decodeIfPresent(String.self, forKey: .questTitle)
+        questClue = try c.decodeIfPresent(String.self, forKey: .questClue)
+        questFogOfWar = try c.decodeIfPresent(Bool.self, forKey: .questFogOfWar) ?? false
+        questCurrentStep = try c.decodeIfPresent(Int.self, forKey: .questCurrentStep) ?? 0
+        questTotalSteps = try c.decodeIfPresent(Int.self, forKey: .questTotalSteps) ?? 1
+        questUnlockedWaypoints = try c.decodeIfPresent([WidgetWaypointItem].self, forKey: .questUnlockedWaypoints) ?? []
+        draftId = try c.decodeIfPresent(String.self, forKey: .draftId)
+        draftStatus = try c.decodeIfPresent(String.self, forKey: .draftStatus)
+        draftFogOfWar = try c.decodeIfPresent(Bool.self, forKey: .draftFogOfWar) ?? false
+        draftPartnerLocked = try c.decodeIfPresent(Bool.self, forKey: .draftPartnerLocked) ?? false
+        draftMyLocked = try c.decodeIfPresent(Bool.self, forKey: .draftMyLocked) ?? false
+        draftCandidates = try c.decodeIfPresent([WidgetSpotItem].self, forKey: .draftCandidates) ?? []
+        recentRelics = try c.decodeIfPresent([WidgetRelicItem].self, forKey: .recentRelics) ?? []
+        totalRelicCount = try c.decodeIfPresent(Int.self, forKey: .totalRelicCount) ?? 0
+        hasUnseenRelic = try c.decodeIfPresent(Bool.self, forKey: .hasUnseenRelic) ?? false
+        unseenRelicCount = try c.decodeIfPresent(Int.self, forKey: .unseenRelicCount) ?? 0
+        hasUnseenQuest = try c.decodeIfPresent(Bool.self, forKey: .hasUnseenQuest) ?? false
+        hasUnseenDraft = try c.decodeIfPresent(Bool.self, forKey: .hasUnseenDraft) ?? false
+        syncError = try c.decodeIfPresent(String.self, forKey: .syncError)
+        caption = try c.decodeIfPresent(String.self, forKey: .caption)
+        u1ThumbFilename = try c.decodeIfPresent(String.self, forKey: .u1ThumbFilename)
+        u2ThumbFilename = try c.decodeIfPresent(String.self, forKey: .u2ThumbFilename)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+    }
+
     static var empty: WidgetSnapshot {
         WidgetSnapshot(
             state: .empty,
             relicId: nil,
+            pendingIsSpicy: false,
             expiresAt: nil,
             waitingPartnerRelicCount: 0,
             questId: nil,
@@ -534,15 +675,19 @@ struct WidgetSnapshot: Codable, Equatable {
             let c2 = relic.u2Caption?.trimmingCharacters(in: .whitespacesAndNewlines)
             let parts = [c1, c2].compactMap { $0 }.filter { !$0.isEmpty }
             let crysDate = WidgetSnapshotStore.parseISO8601(relic.crystallizedAt ?? relic.createdAt)
+            let spicy = relic.spicy
             return WidgetRelicItem(
                 id: relic.id,
-                caption: parts.isEmpty ? nil : parts.joined(separator: " / "),
-                u1Caption: (c1?.isEmpty == false) ? c1 : nil,
-                u2Caption: (c2?.isEmpty == false) ? c2 : nil,
-                u1ThumbFilename: relic.u1Thumb ?? relic.u1Photo,
-                u2ThumbFilename: relic.u2Thumb ?? relic.u2Photo,
+                caption: spicy ? nil : (parts.isEmpty ? nil : parts.joined(separator: " / ")),
+                u1Caption: spicy ? nil : ((c1?.isEmpty == false) ? c1 : nil),
+                u2Caption: spicy ? nil : ((c2?.isEmpty == false) ? c2 : nil),
+                u1ThumbFilename: spicy ? nil : (relic.u1Thumb ?? relic.u1Photo),
+                u2ThumbFilename: spicy ? nil : (relic.u2Thumb ?? relic.u2Photo),
                 dateLabel: WidgetSnapshotStore.formatFilmDate(crysDate),
-                crystallizedAt: crysDate
+                crystallizedAt: crysDate,
+                isSpicy: spicy,
+                u1BlurThumbFilename: relic.u1BlurThumb,
+                u2BlurThumbFilename: relic.u2BlurThumb
             )
         }
 
@@ -669,6 +814,7 @@ struct WidgetSnapshot: Codable, Equatable {
         return WidgetSnapshot(
             state: priorityState,
             relicId: activeRelicId,
+            pendingIsSpicy: pendingUnexposed?.spicy ?? false,
             expiresAt: activeExpiresAt,
             waitingPartnerRelicCount: waitingPartnerCount,
             questId: questIsActive ? activeQuest?.id : nil,
@@ -799,15 +945,17 @@ enum WidgetSnapshotStore {
 
         // Priority relic first so widget timeline renders crisp photos immediately.
         if let first = downloadTargets.first {
+            let f1 = first.isSpicy ? first.u1BlurThumbFilename : first.u1ThumbFilename
+            let f2 = first.isSpicy ? first.u2BlurThumbFilename : first.u2ThumbFilename
             await withTaskGroup(of: Void.self) { group in
-                if let f1 = first.u1ThumbFilename, !hasThumb(relicId: first.id, slot: "u1") {
+                if let f1, !hasThumb(relicId: first.id, slot: "u1") {
                     group.addTask {
                         if let data = await api.loadImageData(filename: f1, timeout: 5) {
                             saveThumbData(data, relicId: first.id, slot: "u1")
                         }
                     }
                 }
-                if let f2 = first.u2ThumbFilename, !hasThumb(relicId: first.id, slot: "u2") {
+                if let f2, !hasThumb(relicId: first.id, slot: "u2") {
                     group.addTask {
                         if let data = await api.loadImageData(filename: f2, timeout: 5) {
                             saveThumbData(data, relicId: first.id, slot: "u2")
@@ -822,14 +970,16 @@ enum WidgetSnapshotStore {
         if !rest.isEmpty {
             await withTaskGroup(of: Void.self) { group in
                 for relic in rest {
-                    if let f1 = relic.u1ThumbFilename, !hasThumb(relicId: relic.id, slot: "u1") {
+                    let f1 = relic.isSpicy ? relic.u1BlurThumbFilename : relic.u1ThumbFilename
+                    let f2 = relic.isSpicy ? relic.u2BlurThumbFilename : relic.u2ThumbFilename
+                    if let f1, !hasThumb(relicId: relic.id, slot: "u1") {
                         group.addTask {
                             if let data = await api.loadImageData(filename: f1, timeout: 5) {
                                 saveThumbData(data, relicId: relic.id, slot: "u1")
                             }
                         }
                     }
-                    if let f2 = relic.u2ThumbFilename, !hasThumb(relicId: relic.id, slot: "u2") {
+                    if let f2, !hasThumb(relicId: relic.id, slot: "u2") {
                         group.addTask {
                             if let data = await api.loadImageData(filename: f2, timeout: 5) {
                                 saveThumbData(data, relicId: relic.id, slot: "u2")

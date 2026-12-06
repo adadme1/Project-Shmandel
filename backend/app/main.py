@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 from sqlmodel import Session, or_, select
 
 from app.auth import get_current_user, get_session
@@ -27,6 +27,7 @@ from app.models import (
     User,
     Vote,
     VoteType,
+    WebPushSubscription,
     utcnow,
 )
 from app.schemas import (
@@ -44,12 +45,17 @@ from app.schemas import (
     SpotCreate,
     SpotDTO,
     SpotsResponse,
+    VapidPublicKeyResponse,
     VoteRequest,
     VoteResponse,
+    WebPushSubscribeRequest,
+    WebPushTestRequest,
+    WebPushUnsubscribeRequest,
     to_draft_dto,
     to_quest_dto,
     to_relic_dto,
 )
+from app.webpush import WebPushSender
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -67,7 +73,26 @@ def _expire_stale_relics(session: Session, now: datetime) -> None:
         session.commit()
 
 
-def _save_jpeg_and_thumb(raw_bytes: bytes, media_dir: Path) -> tuple[str, str]:
+def _save_blur_thumb_from_image(img: Image.Image, stem: str, media_dir: Path) -> str:
+    media_dir.mkdir(parents=True, exist_ok=True)
+    blur = img.copy()
+    blur.thumbnail((320, 320))
+    w, h = blur.size
+    tiny = blur.resize((22, 22), Image.Resampling.BICUBIC)
+    up = tiny.resize((max(1, w), max(1, h)), Image.Resampling.BICUBIC)
+    blurred = up.filter(ImageFilter.GaussianBlur(radius=18))
+    tint = Image.new("RGB", blurred.size, (28, 6, 13))
+    final_blur = Image.blend(blurred, tint, alpha=0.38)
+    blur_name = f"{stem}_blur.jpg"
+    final_blur.save(media_dir / blur_name, format="JPEG", quality=78)
+    return blur_name
+
+
+def _save_media_variants(
+    raw_bytes: bytes,
+    media_dir: Path,
+    spicy: bool = False,
+) -> tuple[str, str, Optional[str]]:
     try:
         img = Image.open(BytesIO(raw_bytes))
         img = ImageOps.exif_transpose(img).convert("RGB")
@@ -83,7 +108,29 @@ def _save_jpeg_and_thumb(raw_bytes: bytes, media_dir: Path) -> tuple[str, str]:
     thumb = img.copy()
     thumb.thumbnail((400, 400))
     thumb.save(media_dir / thumb_name, format="JPEG", quality=82)
+    blur_name = _save_blur_thumb_from_image(img, stem, media_dir) if spicy else None
+    return photo_name, thumb_name, blur_name
+
+
+def _save_jpeg_and_thumb(raw_bytes: bytes, media_dir: Path) -> tuple[str, str]:
+    photo_name, thumb_name, _ = _save_media_variants(raw_bytes, media_dir, spicy=False)
     return photo_name, thumb_name
+
+
+def _ensure_blur_thumb_for_existing(photo_name: str, media_dir: Path) -> Optional[str]:
+    if not photo_name:
+        return None
+    stem = Path(photo_name).stem
+    blur_name = f"{stem}_blur.jpg"
+    blur_path = media_dir / blur_name
+    if blur_path.is_file():
+        return blur_name
+    photo_path = media_dir / Path(photo_name).name
+    if not photo_path.is_file():
+        return None
+    with Image.open(photo_path) as raw_img:
+        img = ImageOps.exif_transpose(raw_img).convert("RGB")
+        return _save_blur_thumb_from_image(img, stem, media_dir)
 
 
 def _partner_id(user_id: str) -> str:
@@ -304,6 +351,7 @@ def lock_draft(
         draft.u2_locked = True
 
     fcm: FcmSender = request.app.state.fcm
+    web_push: WebPushSender = request.app.state.web_push
     partner = session.get(User, _partner_id(user.id))
 
     if not (draft.u1_locked and draft.u2_locked):
@@ -318,6 +366,18 @@ def lock_draft(
                     "draft_id": draft.id,
                     "partner_name": user.name,
                 },
+            )
+            web_push.send_to_user(
+                session,
+                partner.id,
+                {
+                    "title": "Forge · Partner locked in",
+                    "body": f"{user.name} locked votes — lock yours to match.",
+                    "tag": f"draft-{draft.id}",
+                    "spicy": False,
+                    "url": "/",
+                },
+                spicy_burst=False,
             )
         return LockResponse(status=draft.status, quest=None)
 
@@ -391,6 +451,17 @@ def lock_draft(
     if partner is not None:
         fcm.send_data(partner.fcm_token, payload)
 
+    wp_payload = {
+        "title": "Quest Matched",
+        "body": quest.title,
+        "tag": f"quest-{quest.id}",
+        "spicy": False,
+        "url": "/",
+    }
+    web_push.send_to_user(session, user.id, wp_payload, spicy_burst=False)
+    if partner is not None:
+        web_push.send_to_user(session, partner.id, wp_payload, spicy_burst=False)
+
     return LockResponse(status=draft.status, quest=to_quest_dto(quest))
 
 
@@ -463,29 +534,44 @@ async def upload_relic(
     quest_id: Optional[str] = Form(None),
     lat: Optional[float] = Form(None),
     lng: Optional[float] = Form(None),
+    is_spicy: bool = Form(False),
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> RelicDTO:
     now = utcnow()
     _expire_stale_relics(session, now)
     raw = await file.read()
-    photo_name, thumb_name = _save_jpeg_and_thumb(raw, request.app.state.settings.media_dir)
+    media_dir: Path = request.app.state.settings.media_dir
     fcm: FcmSender = request.app.state.fcm
+    web_push: WebPushSender = request.app.state.web_push
     partner = session.get(User, _partner_id(user.id))
 
     if relic_id is None:
+        spicy = bool(is_spicy)
+        photo_name, thumb_name, blur_name = _save_media_variants(raw, media_dir, spicy=spicy)
         relic = Relic(
             quest_id=quest_id,
             status=RelicStatus.DEVELOPING,
             initiator_id=user.id,
-            lat=lat,
-            lng=lng,
+            is_spicy=spicy,
+            lat=None if spicy else lat,
+            lng=None if spicy else lng,
             expires_at=now + timedelta(hours=24),
         )
         if user.id == "u1":
-            relic.u1_photo, relic.u1_thumb, relic.u1_caption = photo_name, thumb_name, caption
+            relic.u1_photo, relic.u1_thumb, relic.u1_blur_thumb, relic.u1_caption = (
+                photo_name,
+                thumb_name,
+                blur_name,
+                caption,
+            )
         else:
-            relic.u2_photo, relic.u2_thumb, relic.u2_caption = photo_name, thumb_name, caption
+            relic.u2_photo, relic.u2_thumb, relic.u2_blur_thumb, relic.u2_caption = (
+                photo_name,
+                thumb_name,
+                blur_name,
+                caption,
+            )
         session.add(relic)
         session.commit()
         session.refresh(relic)
@@ -498,8 +584,35 @@ async def upload_relic(
                     "relic_id": relic.id,
                     "initiator_name": user.name,
                     "expires_at": _as_utc(relic.expires_at).isoformat(),
+                    "is_spicy": "true" if relic.is_spicy else "false",
                 },
             )
+            if relic.is_spicy:
+                web_push.send_to_user(
+                    session,
+                    partner.id,
+                    {
+                        "title": "Red Room · Velvet film waiting",
+                        "body": "Expose your half · 24h seal",
+                        "tag": f"redroom-{relic.id}",
+                        "spicy": True,
+                        "url": f"/?relic_id={relic.id}&spicy=1",
+                    },
+                    spicy_burst=True,
+                )
+            else:
+                web_push.send_to_user(
+                    session,
+                    partner.id,
+                    {
+                        "title": "Darkroom · Partner snapped a moment",
+                        "body": "Take your photo to reveal both frames together.",
+                        "tag": f"darkroom-{relic.id}",
+                        "spicy": False,
+                        "url": f"/?relic_id={relic.id}",
+                    },
+                    spicy_burst=False,
+                )
         return to_relic_dto(relic, user.id)
 
     relic = session.get(Relic, relic_id)
@@ -508,15 +621,37 @@ async def upload_relic(
     if relic.status != RelicStatus.DEVELOPING:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Relic is not developing")
 
-    if user.id == "u1":
-        relic.u1_photo, relic.u1_thumb, relic.u1_caption = photo_name, thumb_name, caption
-    else:
-        relic.u2_photo, relic.u2_thumb, relic.u2_caption = photo_name, thumb_name, caption
+    effective_spicy = relic.is_spicy or bool(is_spicy)
+    photo_name, thumb_name, blur_name = _save_media_variants(raw, media_dir, spicy=effective_spicy)
 
-    if relic.lat is None and lat is not None:
-        relic.lat = lat
-    if relic.lng is None and lng is not None:
-        relic.lng = lng
+    if user.id == "u1":
+        relic.u1_photo, relic.u1_thumb, relic.u1_blur_thumb, relic.u1_caption = (
+            photo_name,
+            thumb_name,
+            blur_name,
+            caption,
+        )
+    else:
+        relic.u2_photo, relic.u2_thumb, relic.u2_blur_thumb, relic.u2_caption = (
+            photo_name,
+            thumb_name,
+            blur_name,
+            caption,
+        )
+
+    if effective_spicy:
+        relic.is_spicy = True
+        relic.lat = None
+        relic.lng = None
+        if user.id == "u1" and relic.u2_photo and not relic.u2_blur_thumb:
+            relic.u2_blur_thumb = _ensure_blur_thumb_for_existing(relic.u2_photo, media_dir)
+        elif user.id == "u2" and relic.u1_photo and not relic.u1_blur_thumb:
+            relic.u1_blur_thumb = _ensure_blur_thumb_for_existing(relic.u1_photo, media_dir)
+    else:
+        if relic.lat is None and lat is not None:
+            relic.lat = lat
+        if relic.lng is None and lng is not None:
+            relic.lng = lng
 
     crystallized = bool(relic.u1_photo and relic.u2_photo)
     if crystallized:
@@ -533,10 +668,33 @@ async def upload_relic(
             "relic_id": relic.id,
             "thumb_u1": relic.u1_thumb,
             "thumb_u2": relic.u2_thumb,
+            "is_spicy": "true" if relic.is_spicy else "false",
+            "blur_u1": relic.u1_blur_thumb,
+            "blur_u2": relic.u2_blur_thumb,
         }
         fcm.send_data(user.fcm_token, payload)
         if partner is not None:
             fcm.send_data(partner.fcm_token, payload)
+
+        if relic.is_spicy:
+            wp_cryst = {
+                "title": "Red Room · Velvet film developed",
+                "body": "Hold inside app to reveal.",
+                "tag": f"redroom-cryst-{relic.id}",
+                "spicy": True,
+                "url": f"/?relic_id={relic.id}&spicy=1",
+            }
+        else:
+            wp_cryst = {
+                "title": "Relic Crystallized",
+                "body": "Both frames are developed — open Codex to reveal.",
+                "tag": f"cryst-{relic.id}",
+                "spicy": False,
+                "url": f"/?relic_id={relic.id}",
+            }
+        web_push.send_to_user(session, user.id, wp_cryst, spicy_burst=False)
+        if partner is not None:
+            web_push.send_to_user(session, partner.id, wp_cryst, spicy_burst=False)
 
     return to_relic_dto(relic, user.id)
 
@@ -552,9 +710,17 @@ def get_media(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename")
 
     if user.id == "u1":
-        partner_match = or_(Relic.u2_photo == filename, Relic.u2_thumb == filename)
+        partner_match = or_(
+            Relic.u2_photo == filename,
+            Relic.u2_thumb == filename,
+            Relic.u2_blur_thumb == filename,
+        )
     else:
-        partner_match = or_(Relic.u1_photo == filename, Relic.u1_thumb == filename)
+        partner_match = or_(
+            Relic.u1_photo == filename,
+            Relic.u1_thumb == filename,
+            Relic.u1_blur_thumb == filename,
+        )
 
     locked = session.exec(
         select(Relic).where(Relic.status == RelicStatus.DEVELOPING, partner_match)
@@ -569,15 +735,103 @@ def get_media(
     return FileResponse(file_path, media_type="image/jpeg")
 
 
-def create_app(settings: Settings | None = None, fcm_sender: FcmSender | None = None) -> FastAPI:
+@router.get("/web-push/vapid-public-key", response_model=VapidPublicKeyResponse)
+def get_vapid_public_key(
+    request: Request,
+    _: User = Depends(get_current_user),
+) -> VapidPublicKeyResponse:
+    web_push: WebPushSender = request.app.state.web_push
+    return VapidPublicKeyResponse(public_key=web_push.public_key)
+
+
+@router.post("/web-push/subscribe", status_code=status.HTTP_204_NO_CONTENT)
+def subscribe_web_push(
+    body: WebPushSubscribeRequest,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> Response:
+    existing = session.exec(
+        select(WebPushSubscription).where(WebPushSubscription.endpoint == body.endpoint)
+    ).first()
+    if existing is None:
+        session.add(
+            WebPushSubscription(
+                user_id=user.id,
+                endpoint=body.endpoint,
+                p256dh=body.keys.p256dh,
+                auth=body.keys.auth,
+            )
+        )
+    else:
+        existing.user_id = user.id
+        existing.p256dh = body.keys.p256dh
+        existing.auth = body.keys.auth
+        session.add(existing)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/web-push/subscribe", status_code=status.HTTP_204_NO_CONTENT)
+def unsubscribe_web_push(
+    body: WebPushUnsubscribeRequest,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> Response:
+    existing = session.exec(
+        select(WebPushSubscription).where(
+            WebPushSubscription.endpoint == body.endpoint,
+            WebPushSubscription.user_id == user.id,
+        )
+    ).first()
+    if existing is not None:
+        session.delete(existing)
+        session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/web-push/test")
+def test_web_push(
+    request: Request,
+    body: WebPushTestRequest = Body(default_factory=WebPushTestRequest),
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict[str, int]:
+    web_push: WebPushSender = request.app.state.web_push
+    if body.spicy:
+        payload = {
+            "title": "Red Room · Test Buzz",
+            "body": "Velvet pulse check",
+            "tag": "redroom-test",
+            "spicy": True,
+            "url": "/?spicy=1",
+        }
+    else:
+        payload = {
+            "title": "Shmandel · Test Alert",
+            "body": "Instant alerts connected.",
+            "tag": "shmandel-test",
+            "spicy": False,
+            "url": "/",
+        }
+    sent = web_push.send_to_user(session, user.id, payload, spicy_burst=body.spicy)
+    return {"sent": sent}
+
+
+def create_app(
+    settings: Settings | None = None,
+    fcm_sender: FcmSender | None = None,
+    web_push_sender: WebPushSender | None = None,
+) -> FastAPI:
     cfg = settings or load_settings()
     engine = build_engine(cfg.database_url)
     sender = fcm_sender or FcmSender(cfg)
+    web_push = web_push_sender or WebPushSender(cfg, engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         cfg.media_dir.mkdir(parents=True, exist_ok=True)
         init_db(engine, cfg)
+        web_push.ensure_keys()
         yield
         engine.dispose()
 
@@ -591,6 +845,7 @@ def create_app(settings: Settings | None = None, fcm_sender: FcmSender | None = 
     app.state.settings = cfg
     app.state.engine = engine
     app.state.fcm = sender
+    app.state.web_push = web_push
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):

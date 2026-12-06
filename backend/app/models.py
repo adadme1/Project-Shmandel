@@ -117,14 +117,28 @@ class Relic(SQLModel, table=True):
     spot_id: Optional[str] = Field(default=None, foreign_key="spots.id")
     status: RelicStatus = RelicStatus.DEVELOPING
     initiator_id: str = Field(foreign_key="users.id")
+    is_spicy: bool = Field(default=False)
     u1_photo: Optional[str] = None
     u1_thumb: Optional[str] = None
+    u1_blur_thumb: Optional[str] = None
     u1_caption: Optional[str] = None
     u2_photo: Optional[str] = None
     u2_thumb: Optional[str] = None
+    u2_blur_thumb: Optional[str] = None
     u2_caption: Optional[str] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
     expires_at: datetime
     crystallized_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class WebPushSubscription(SQLModel, table=True):
+    __tablename__ = "web_push_subscriptions"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(foreign_key="users.id", index=True)
+    endpoint: str = Field(unique=True, index=True)
+    p256dh: str
+    auth: str
     created_at: datetime = Field(default_factory=utcnow)

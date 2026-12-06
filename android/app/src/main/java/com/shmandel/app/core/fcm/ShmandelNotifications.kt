@@ -2,6 +2,7 @@ package com.shmandel.app.core.fcm
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,6 +11,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
@@ -32,6 +35,7 @@ import java.util.concurrent.TimeUnit
 object ShmandelNotifications {
     const val CHANNEL_DARKROOM = "shmandel_darkroom"
     const val CHANNEL_FORGE = "shmandel_forge"
+    const val CHANNEL_REDROOM = "shmandel_spicy"
     const val REMINDER_LEAD_MS = 2L * 60L * 60L * 1000L
     const val KEY_RELIC_ID = "relic_id"
     private const val NOTIFY_ID_DRAFT_LOCKED = 2001
@@ -99,6 +103,24 @@ object ShmandelNotifications {
             ).apply {
                 description = "Draft locks and matched quests"
             },
+            NotificationChannel(
+                CHANNEL_REDROOM,
+                "Red Room Alerts",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Private Red Room alerts"
+                val pulseUri = Uri.parse("android.resource://${context.packageName}/${R.raw.redroom_pulse}")
+                val audioAttrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                setSound(pulseUri, audioAttrs)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0L, 120L, 80L, 150L, 450L, 160L, 75L, 210L, 350L, 200L, 70L, 255L)
+                enableLights(true)
+                lightColor = 0xFFE62E52.toInt()
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            },
         )
         manager.createNotificationChannels(channels)
     }
@@ -120,13 +142,34 @@ object ShmandelNotifications {
         relicId: String,
         initiatorName: String?,
         expiresAtEpochMs: Long? = null,
+        isSpicy: Boolean = false,
     ) {
         markUnexposedNotified(context, relicId)
-        val who = initiatorName?.takeIf { it.isNotBlank() } ?: "Partner"
         val remaining = expiresAtEpochMs?.let { exp ->
             val secs = ((exp - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
             if (secs > 0L) "${secs / 3600}h ${(secs % 3600) / 60}m" else null
         }
+        if (isSpicy) {
+            if (ShmandelConfig.notifDarkroom && canPost(context)) {
+                RedRoomHaptics.playIncomingSpicyAlarm(context)
+            }
+            val body = remaining?.let { "$it left to expose your half." }
+                ?: "Expose your half · 24h seal"
+            post(
+                context = context,
+                channelId = CHANNEL_REDROOM,
+                id = notificationId("unexposed", relicId),
+                title = "Red Room · Velvet film waiting",
+                body = body,
+                accentColor = ShmandelColors.SpicyAccent.toArgb(),
+                isPrivate = true,
+                intentConfig = { putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relicId) },
+                builderConfig = { pi -> addAction(0, "Enter Red Room", pi) },
+                enabled = ShmandelConfig.notifDarkroom,
+            )
+            return
+        }
+        val who = initiatorName?.takeIf { it.isNotBlank() } ?: "Partner"
         val body = remaining?.let { "$it left to expose your half together." }
             ?: "Take your photo within 24h to reveal both frames together."
         post(
@@ -146,9 +189,30 @@ object ShmandelNotifications {
         relicId: String,
         previewBitmap: Bitmap? = null,
         captionText: String? = null,
+        isSpicy: Boolean = false,
     ) {
         markCrystallizedNotified(context, relicId)
         cancelDarkroomNotifications(context, relicId)
+        if (isSpicy) {
+            post(
+                context = context,
+                channelId = CHANNEL_REDROOM,
+                id = notificationId("crystallized", relicId),
+                enabled = ShmandelConfig.notifCodex,
+                title = "Red Room · Velvet film developed",
+                body = "Hold inside app to reveal.",
+                accentColor = ShmandelColors.SpicyAccent.toArgb(),
+                isPrivate = true,
+                intentConfig = {
+                    putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CODEX)
+                    putExtra(MainActivity.EXTRA_OPEN_RELIC_ID, relicId)
+                },
+                builderConfig = { pi ->
+                    addAction(0, "Enter Red Room", pi)
+                },
+            )
+            return
+        }
         val body = captionText?.takeIf { it.isNotBlank() }
             ?: "Both frames are developed. Tap to view in Codex."
         post(
@@ -176,9 +240,29 @@ object ShmandelNotifications {
         )
     }
 
-    fun showDarkroomExpiryWarning(context: Context, relicId: String, remainingMs: Long) {
+    fun showDarkroomExpiryWarning(
+        context: Context,
+        relicId: String,
+        remainingMs: Long,
+        isSpicy: Boolean = false,
+    ) {
         val mins = TimeUnit.MILLISECONDS.toMinutes(remainingMs).coerceAtLeast(1L)
         val remainingLabel = if (mins >= 60L) "${mins / 60}h ${mins % 60}m" else "${mins}m"
+        if (isSpicy) {
+            post(
+                context = context,
+                channelId = CHANNEL_REDROOM,
+                id = notificationId("expiry", relicId),
+                title = "Red Room · Film fading soon",
+                body = "$remainingLabel left before this velvet roll expires.",
+                accentColor = ShmandelColors.SpicyAccent.toArgb(),
+                isPrivate = true,
+                intentConfig = { putExtra(MainActivity.EXTRA_OPEN_CAPTURE_RELIC_ID, relicId) },
+                builderConfig = { pi -> addAction(0, "Enter Red Room", pi) },
+                enabled = ShmandelConfig.notifDarkroom,
+            )
+            return
+        }
         post(
             context = context,
             channelId = CHANNEL_DARKROOM,
@@ -244,6 +328,24 @@ object ShmandelNotifications {
             title = "Shmandel",
             body = "Test notification. Alerts are working.",
             intentConfig = { putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CODEX) },
+        )
+        return true
+    }
+
+    /** Triggers the Red Room channel alert + 5s escalating heartbeat vibration. */
+    fun showSpicyTest(context: Context): Boolean {
+        if (!canPost(context)) return false
+        RedRoomHaptics.playIncomingSpicyAlarm(context)
+        post(
+            context = context,
+            channelId = CHANNEL_REDROOM,
+            id = 2998,
+            title = "Red Room · Velvet film waiting",
+            body = "Test alert · 5s heartbeat pulse active.",
+            accentColor = ShmandelColors.SpicyAccent.toArgb(),
+            isPrivate = true,
+            intentConfig = { putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CODEX) },
+            builderConfig = { pi -> addAction(0, "Enter Red Room", pi) },
         )
         return true
     }
@@ -342,7 +444,7 @@ object ShmandelNotifications {
         for (relic in pendingUnexposed) {
             if (relic.id !in seenUnexposed) {
                 seenUnexposed.add(relic.id)
-                showRelicUnexposed(context, relic.id, null, relic.expiresAtEpochMs)
+                showRelicUnexposed(context, relic.id, null, relic.expiresAtEpochMs, isSpicy = relic.isSpicy)
             }
         }
         val activePendingIds = pendingUnexposed.map { it.id }.toSet()
@@ -359,11 +461,21 @@ object ShmandelNotifications {
             if (relic.id !in seenCrystallizedSet) {
                 seenCrystallizedSet.add(relic.id)
                 seenCrystallized.add(relic.id)
-                val captionText = listOfNotNull(
-                    relic.u1Caption?.trim()?.takeIf { it.isNotEmpty() },
-                    relic.u2Caption?.trim()?.takeIf { it.isNotEmpty() },
-                ).joinToString(" / ").takeIf { it.isNotEmpty() }
-                showRelicCrystallized(context, relic.id, previewBitmap = null, captionText = captionText)
+                val captionText = if (relic.isSpicy) {
+                    null
+                } else {
+                    listOfNotNull(
+                        relic.u1Caption?.trim()?.takeIf { it.isNotEmpty() },
+                        relic.u2Caption?.trim()?.takeIf { it.isNotEmpty() },
+                    ).joinToString(" / ").takeIf { it.isNotEmpty() }
+                }
+                showRelicCrystallized(
+                    context = context,
+                    relicId = relic.id,
+                    previewBitmap = null,
+                    captionText = captionText,
+                    isSpicy = relic.isSpicy,
+                )
             }
         }
         p.edit().putString(KEY_SEEN_CRYSTALLIZED, seenCrystallized.takeLast(120).joinToString("|")).apply()
@@ -407,6 +519,8 @@ object ShmandelNotifications {
         id: Int,
         title: String,
         body: String,
+        accentColor: Int = ShmandelColors.Accent.toArgb(),
+        isPrivate: Boolean = false,
         intentConfig: Intent.() -> Unit,
         builderConfig: NotificationCompat.Builder.(PendingIntent) -> Unit = {},
         enabled: Boolean = true,
@@ -425,14 +539,27 @@ object ShmandelNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(ShmandelColors.Accent.toArgb())
+            .setColor(accentColor)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
+
+        if (isPrivate) {
+            val publicVersion = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(accentColor)
+                .setContentTitle("Shmandel")
+                .setContentText("New activity waiting")
+                .build()
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
+        }
+
+        val notification = builder
             .apply { builderConfig(pendingIntent) }
             .build()
 

@@ -70,6 +70,18 @@ object ShmandelColors {
     const val SURFACE_HEX = "#29161F"
     const val MUTED_HEX = "#C4B0B8"
     const val INK_HEX = "#FAF3EA"
+
+    // Red Room (Spicy Mode) tokens
+    val SpicyAccent = Color(0xFFE62E52)
+    val SpicyAccentDeep = Color(0xFF8C102B)
+    val SpicyAccentGlow = Color(0xFFFF5C7A)
+    val SpicySurface = Color(0xFF1D070D)
+    val SpicySurfaceElevated = Color(0xFF3A0C1A)
+    val SpicyOutline = Color(0xFF6E1830)
+    val SpicyOnAccent = Color(0xFFFFF5F7)
+    val SpicyVineDark = Color(0xFF470817)
+    val SpicyVineMid = Color(0xFFB8193B)
+    val SpicyVineTip = Color(0xFFFF6B88)
 }
 
 private val DarkScheme = darkColorScheme(

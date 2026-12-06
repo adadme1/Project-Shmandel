@@ -81,12 +81,21 @@ fun openCaptureIntent(
 fun WidgetStatusPill(
     text: String,
     highlighted: Boolean = false,
+    spicy: Boolean = false,
 ) {
+    val bgRes = when {
+        spicy -> R.drawable.widget_redroom_pill_accent
+        highlighted -> R.drawable.widget_pill_accent
+        else -> R.drawable.widget_pill_glass
+    }
+    val textColor = when {
+        spicy -> ShmandelColors.SpicyOnAccent
+        highlighted -> ShmandelColors.OnAccent
+        else -> ShmandelColors.Accent
+    }
     Box(
         modifier = GlanceModifier
-            .background(
-                ImageProvider(if (highlighted) R.drawable.widget_pill_accent else R.drawable.widget_pill_glass)
-            )
+            .background(ImageProvider(bgRes))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -94,7 +103,7 @@ fun WidgetStatusPill(
             text = text.uppercase(),
             maxLines = 1,
             style = TextStyle(
-                color = ColorProvider(if (highlighted) ShmandelColors.OnAccent else ShmandelColors.Accent),
+                color = ColorProvider(textColor),
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
             ),
@@ -128,10 +137,13 @@ fun WidgetAccentPill(
     compact: Boolean,
     onClick: Action,
     modifier: GlanceModifier = GlanceModifier,
+    spicy: Boolean = false,
 ) {
     Box(
         modifier = modifier
-            .background(ImageProvider(R.drawable.widget_pill_accent))
+            .background(
+                ImageProvider(if (spicy) R.drawable.widget_redroom_pill_accent else R.drawable.widget_pill_accent)
+            )
             .clickable(onClick)
             .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 8.dp),
         contentAlignment = Alignment.Center,
@@ -140,7 +152,7 @@ fun WidgetAccentPill(
             text = text,
             maxLines = 1,
             style = TextStyle(
-                color = ColorProvider(ShmandelColors.OnAccent),
+                color = ColorProvider(if (spicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnAccent),
                 fontSize = if (compact) 10.5.sp else 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -182,13 +194,22 @@ fun WidgetCircleButton(
     onClick: Action,
     size: Dp = 22.dp,
     accent: Boolean = false,
+    spicy: Boolean = false,
 ) {
+    val bgRes = when {
+        spicy -> R.drawable.widget_redroom_circle_accent
+        accent -> R.drawable.widget_circle_accent
+        else -> R.drawable.widget_circle_glass
+    }
+    val fgColor = when {
+        spicy -> ShmandelColors.SpicyOnAccent
+        accent -> ShmandelColors.OnAccent
+        else -> ShmandelColors.OnBackground
+    }
     Box(
         modifier = GlanceModifier
             .size(size)
-            .background(
-                ImageProvider(if (accent) R.drawable.widget_circle_accent else R.drawable.widget_circle_glass)
-            )
+            .background(ImageProvider(bgRes))
             .clickable(onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -196,7 +217,7 @@ fun WidgetCircleButton(
             text = symbol,
             maxLines = 1,
             style = TextStyle(
-                color = ColorProvider(if (accent) ShmandelColors.OnAccent else ShmandelColors.OnBackground),
+                color = ColorProvider(fgColor),
                 fontSize = (size.value * 0.48f).sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -212,31 +233,38 @@ fun PolaroidPrintCard(
     dateStamp: String? = null,
     chinHeight: Dp = 12.dp,
     modifier: GlanceModifier = GlanceModifier,
+    isSpicy: Boolean = false,
 ) {
     Column(
         modifier = modifier
-            .background(ImageProvider(R.drawable.widget_polaroid_paper))
+            .background(
+                ImageProvider(if (isSpicy) R.drawable.widget_redroom_polaroid_paper else R.drawable.widget_polaroid_paper)
+            )
             .padding(4.dp),
     ) {
         Box(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .defaultWeight()
-                .background(ShmandelColors.SurfaceVariant)
+                .background(if (isSpicy) ShmandelColors.SpicySurfaceElevated else ShmandelColors.SurfaceVariant)
                 .cornerRadius(6.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (bitmap != null) {
                 Image(
                     provider = ImageProvider(bitmap),
-                    contentDescription = "Relic thumbnail",
+                    contentDescription = if (isSpicy) "Red Room blurred thumbnail" else "Relic thumbnail",
                     contentScale = ContentScale.Crop,
                     modifier = GlanceModifier.fillMaxSize().cornerRadius(6.dp),
                 )
             } else {
                 Text(
-                    text = "···",
-                    style = TextStyle(color = ColorProvider(ShmandelColors.OnSurfaceMuted), fontSize = 12.sp),
+                    text = if (isSpicy) "RED ROOM" else "···",
+                    style = TextStyle(
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnSurfaceMuted),
+                        fontSize = if (isSpicy) 8.5.sp else 12.sp,
+                        fontWeight = if (isSpicy) FontWeight.Bold else FontWeight.Normal,
+                    ),
                 )
             }
         }
@@ -247,7 +275,18 @@ fun PolaroidPrintCard(
                 .padding(horizontal = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!caption.isNullOrBlank()) {
+            if (isSpicy) {
+                Text(
+                    text = "RED ROOM",
+                    maxLines = 1,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = TextStyle(
+                        color = ColorProvider(ShmandelColors.SpicyAccentGlow),
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            } else if (!caption.isNullOrBlank()) {
                 Text(
                     text = caption,
                     maxLines = 1,
@@ -268,7 +307,7 @@ fun PolaroidPrintCard(
                     text = dateStamp,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.SurfaceElevated),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.SurfaceElevated),
                         fontSize = 7.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,

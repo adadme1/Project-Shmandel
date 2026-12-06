@@ -17,6 +17,12 @@ class Settings:
     enable_docs: bool = False
     cf_access_team_domain: str | None = None
     cf_access_aud: str | None = None
+    vapid_public_key: str | None = None
+    vapid_private_key: str | None = None
+    vapid_subject: str = "mailto:shmandel@local"
+    vapid_keys_file: Path | None = None
+    ntfy_url_u1: str | None = None
+    ntfy_url_u2: str | None = None
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -26,10 +32,22 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
+def default_vapid_keys_file(database_url: str, media_dir: Path) -> Path:
+    if database_url.startswith("sqlite:///"):
+        db_path = database_url.removeprefix("sqlite:///")
+        if db_path and db_path != ":memory:":
+            return Path(db_path).parent / "vapid_keys.json"
+    return media_dir / ".vapid_keys.json"
+
+
 def load_settings() -> Settings:
+    database_url = os.getenv("DATABASE_URL", "sqlite:///./shmandel.db")
+    media_dir = Path(os.getenv("MEDIA_DIR", "./media"))
+    vapid_keys_raw = os.getenv("VAPID_KEYS_FILE")
+    vapid_keys_file = Path(vapid_keys_raw) if vapid_keys_raw else default_vapid_keys_file(database_url, media_dir)
     return Settings(
-        database_url=os.getenv("DATABASE_URL", "sqlite:///./shmandel.db"),
-        media_dir=Path(os.getenv("MEDIA_DIR", "./media")),
+        database_url=database_url,
+        media_dir=media_dir,
         u1_name=os.getenv("U1_NAME", "User 1"),
         u1_token=os.getenv("U1_TOKEN") or os.getenv("USER_1_TOKEN") or "dev-token-u1",
         u2_name=os.getenv("U2_NAME", "User 2"),
@@ -40,4 +58,10 @@ def load_settings() -> Settings:
         enable_docs=_env_bool("ENABLE_DOCS", False),
         cf_access_team_domain=os.getenv("CF_ACCESS_TEAM_DOMAIN") or None,
         cf_access_aud=os.getenv("CF_ACCESS_AUD") or None,
+        vapid_public_key=os.getenv("VAPID_PUBLIC_KEY") or None,
+        vapid_private_key=os.getenv("VAPID_PRIVATE_KEY") or None,
+        vapid_subject=os.getenv("VAPID_SUBJECT") or "mailto:shmandel@local",
+        vapid_keys_file=vapid_keys_file,
+        ntfy_url_u1=os.getenv("NTFY_URL_U1") or None,
+        ntfy_url_u2=os.getenv("NTFY_URL_U2") or None,
     )

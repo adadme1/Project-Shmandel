@@ -26,6 +26,28 @@ class FcmTokenRequest(BaseModel):
     fcm_token: str
 
 
+class VapidPublicKeyResponse(BaseModel):
+    public_key: str
+
+
+class WebPushKeys(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class WebPushSubscribeRequest(BaseModel):
+    endpoint: str
+    keys: WebPushKeys
+
+
+class WebPushUnsubscribeRequest(BaseModel):
+    endpoint: str
+
+
+class WebPushTestRequest(BaseModel):
+    spicy: bool = False
+
+
 class SpotCreate(BaseModel):
     title: str
     category: str
@@ -61,11 +83,14 @@ class RelicDTO(BaseModel):
     spot_id: Optional[str] = None
     status: RelicStatus
     initiator_id: str
+    is_spicy: bool = False
     u1_photo: Optional[str] = None
     u1_thumb: Optional[str] = None
+    u1_blur_thumb: Optional[str] = None
     u1_caption: Optional[str] = None
     u2_photo: Optional[str] = None
     u2_thumb: Optional[str] = None
+    u2_blur_thumb: Optional[str] = None
     u2_caption: Optional[str] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
@@ -90,11 +115,14 @@ def to_relic_dto(relic: Relic, viewer_id: str) -> RelicDTO:
         spot_id=relic.spot_id,
         status=relic.status,
         initiator_id=relic.initiator_id,
+        is_spicy=relic.is_spicy,
         u1_photo=None if (hide_partner and not is_u1) else relic.u1_photo,
         u1_thumb=None if (hide_partner and not is_u1) else relic.u1_thumb,
+        u1_blur_thumb=None if (hide_partner and not is_u1) else relic.u1_blur_thumb,
         u1_caption=None if (hide_partner and not is_u1) else relic.u1_caption,
         u2_photo=None if (hide_partner and is_u1) else relic.u2_photo,
         u2_thumb=None if (hide_partner and is_u1) else relic.u2_thumb,
+        u2_blur_thumb=None if (hide_partner and is_u1) else relic.u2_blur_thumb,
         u2_caption=None if (hide_partner and is_u1) else relic.u2_caption,
         lat=relic.lat,
         lng=relic.lng,

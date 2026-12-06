@@ -56,6 +56,11 @@ struct RelicDTO: Codable, Identifiable, Equatable {
     let expiresAt: String?
     let crystallizedAt: String?
     let createdAt: String?
+    let isSpicy: Bool?
+    let u1BlurThumb: String?
+    let u2BlurThumb: String?
+
+    var spicy: Bool { isSpicy ?? false }
 
     enum CodingKeys: String, CodingKey {
         case id, status, lat, lng
@@ -72,6 +77,9 @@ struct RelicDTO: Codable, Identifiable, Equatable {
         case expiresAt = "expires_at"
         case crystallizedAt = "crystallized_at"
         case createdAt = "created_at"
+        case isSpicy = "is_spicy"
+        case u1BlurThumb = "u1_blur_thumb"
+        case u2BlurThumb = "u2_blur_thumb"
     }
 
     func mySubmitted(currentUserId: String?) -> Bool {

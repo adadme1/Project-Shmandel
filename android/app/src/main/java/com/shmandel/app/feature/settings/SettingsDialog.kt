@@ -187,6 +187,11 @@ fun SettingsDialog(
                     permissionTick++
                     notifFeedback = if (sent) "Sent. Check the banner." else "Enable notification permission first."
                 }
+                ActionRow("Test Red Room Buzz (5s)") {
+                    val sent = ShmandelNotifications.showSpicyTest(context)
+                    permissionTick++
+                    notifFeedback = if (sent) "Red Room pulse sent (5s alarm vibration)." else "Enable notification permission first."
+                }
                 notifFeedback?.let { Muted(it) }
 
                 SectionLabel("WIDGET SYNC")

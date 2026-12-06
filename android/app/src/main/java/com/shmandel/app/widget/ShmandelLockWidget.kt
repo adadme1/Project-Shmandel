@@ -71,18 +71,26 @@ class ShmandelLockWidget : GlanceAppWidget() {
 
         provideContent {
             val isCompact = LocalSize.current.width < 200.dp
+            val isSpicyMode = when (snapshot.state) {
+                WidgetPriorityState.UNEXPOSED_PENDING -> snapshot.pendingUnexposed?.isSpicy == true
+                WidgetPriorityState.UNSEEN_RELIC, WidgetPriorityState.LATEST_RELIC ->
+                    (selectedRelic ?: snapshot.recentRelics.firstOrNull())?.isSpicy == true
+                else -> false
+            }
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(ImageProvider(R.drawable.widget_liquid_bg))
+                    .background(
+                        ImageProvider(if (isSpicyMode) R.drawable.widget_redroom_bg else R.drawable.widget_liquid_bg)
+                    )
                     .clickable(actionStartActivity(intent))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isCompact) {
-                    LockCompactContent(snapshot = snapshot)
+                    LockCompactContent(snapshot = snapshot, isSpicyMode = isSpicyMode)
                 } else {
-                    LockWideContent(snapshot = snapshot, selectedRelic = selectedRelic)
+                    LockWideContent(snapshot = snapshot, selectedRelic = selectedRelic, isSpicyMode = isSpicyMode)
                 }
             }
         }
@@ -90,17 +98,18 @@ class ShmandelLockWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun LockCompactContent(snapshot: WidgetSnapshot) {
+private fun LockCompactContent(snapshot: WidgetSnapshot, isSpicyMode: Boolean) {
     val label: String
     val detail: String
     when (snapshot.state) {
         WidgetPriorityState.UNEXPOSED_PENDING -> {
-            label = "DARKROOM"
-            detail = snapshot.pendingUnexposed?.let { ShmandelWidgetState.formatCountdown(it.expiresAtEpochMs) } ?: "Expose"
+            label = if (isSpicyMode) "RED ROOM" else "DARKROOM"
+            detail = snapshot.pendingUnexposed?.let { ShmandelWidgetState.formatCountdown(it.expiresAtEpochMs) }
+                ?: if (isSpicyMode) "Enter" else "Expose"
         }
         WidgetPriorityState.UNSEEN_RELIC -> {
-            label = "NEW RELIC"
-            detail = "Tap to view"
+            label = if (isSpicyMode) "RED ROOM" else "NEW RELIC"
+            detail = if (isSpicyMode) "Hold in app" else "Tap to view"
         }
         WidgetPriorityState.UNSEEN_QUEST, WidgetPriorityState.QUEST_ACTIVE -> {
             val quest = snapshot.activeQuest
@@ -114,8 +123,8 @@ private fun LockCompactContent(snapshot: WidgetSnapshot) {
             detail = if (snapshot.state == WidgetPriorityState.PARTNER_LOCKED) "Partner locked" else "Vote"
         }
         WidgetPriorityState.LATEST_RELIC -> {
-            label = "CODEX"
-            detail = "Relics: ${snapshot.totalRelicCount}"
+            label = if (isSpicyMode) "RED ROOM" else "CODEX"
+            detail = if (isSpicyMode) "Hold in app" else "Relics: ${snapshot.totalRelicCount}"
         }
         WidgetPriorityState.EMPTY -> {
             label = "SHMANDEL"
@@ -123,13 +132,13 @@ private fun LockCompactContent(snapshot: WidgetSnapshot) {
         }
     }
 
-    WidgetStatusPill(label, highlighted = snapshot.hasAnythingUnseen)
+    WidgetStatusPill(label, highlighted = snapshot.hasAnythingUnseen, spicy = isSpicyMode)
     Spacer(modifier = GlanceModifier.height(4.dp))
     Text(
         text = detail,
         maxLines = 1,
         style = TextStyle(
-            color = ColorProvider(ShmandelColors.OnBackground),
+            color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
         ),
@@ -137,9 +146,17 @@ private fun LockCompactContent(snapshot: WidgetSnapshot) {
 }
 
 @Composable
-private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity?) {
+private fun LockWideContent(
+    snapshot: WidgetSnapshot,
+    selectedRelic: RelicEntity?,
+    isSpicyMode: Boolean,
+) {
     val latest = selectedRelic ?: snapshot.recentRelics.firstOrNull()
-    val caption = latest?.let { formatRelicCombinedCaption(it.u1Caption, it.u2Caption) }
+    val caption = if (isSpicyMode) {
+        "Velvet Relic · Hold in app"
+    } else {
+        latest?.let { formatRelicCombinedCaption(it.u1Caption, it.u2Caption) }
+    }
     val stamp = latest?.let { ShmandelWidgetState.formatFilmDate(it.crystallizedAtEpochMs ?: it.expiresAtEpochMs) } ?: "RELIC"
 
     when (snapshot.state) {
@@ -147,10 +164,10 @@ private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity
             val exp = snapshot.pendingUnexposed?.expiresAtEpochMs
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "DARKROOM",
+                    text = if (isSpicyMode) "RED ROOM" else "DARKROOM",
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.Accent),
+                        color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -161,7 +178,7 @@ private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity
                         text = "${ShmandelWidgetState.formatCountdown(exp)} left",
                         maxLines = 1,
                         style = TextStyle(
-                            color = ColorProvider(ShmandelColors.Accent),
+                            color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                             fontSize = 9.5.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -170,16 +187,16 @@ private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity
                 }
             }
             Text(
-                text = "Partner snapped a moment",
+                text = if (isSpicyMode) "Velvet film waiting" else "Partner snapped a moment",
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.OnBackground),
+                    color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                 ),
             )
             Text(
-                text = "Tap to expose your half",
+                text = if (isSpicyMode) "Expose your half · 24h seal" else "Tap to expose your half",
                 maxLines = 1,
                 style = TextStyle(
                     color = ColorProvider(ShmandelColors.OnSurfaceMuted),
@@ -190,10 +207,10 @@ private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity
 
         WidgetPriorityState.UNSEEN_RELIC -> {
             Text(
-                text = "NEW RELIC · $stamp",
+                text = if (isSpicyMode) "RED ROOM · $stamp" else "NEW RELIC · $stamp",
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.Accent),
+                    color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -202,7 +219,7 @@ private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity
                 text = caption ?: "Dual-Frame Relic developed",
                 maxLines = 2,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.OnBackground),
+                    color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -278,10 +295,10 @@ private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity
 
         WidgetPriorityState.LATEST_RELIC -> {
             Text(
-                text = "CODEX · $stamp",
+                text = if (isSpicyMode) "RED ROOM · $stamp" else "CODEX · $stamp",
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.Accent),
+                    color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -290,7 +307,7 @@ private fun LockWideContent(snapshot: WidgetSnapshot, selectedRelic: RelicEntity
                 text = caption ?: "Dual-Frame Relic",
                 maxLines = 2,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.OnBackground),
+                    color = ColorProvider(if (isSpicyMode) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 ),

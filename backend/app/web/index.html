@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0E0F12" />
+  <meta name="theme-color" content="#0C080A" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Shmandel" />
@@ -13,14 +13,18 @@
   <title>Shmandel</title>
   <style>
     :root {
-      --bg: #0E0F12;
-      --surface: #17191F;
-      --surface-2: #22252E;
-      --text: #F2F3F5;
-      --muted: #9AA0AE;
-      --outline: #2E323D;
+      --bg: #0C080A;
+      --surface: #150E12;
+      --surface-2: #21151B;
+      --text: #F5EFF2;
+      --muted: #A9959E;
+      --outline: #36222B;
       --accent: #E07A5F;
-      --on-accent: #120C0A;
+      --on-accent: #14090A;
+      --crimson: #B81D3E;
+      --crimson-deep: #1C060D;
+      --crimson-border: #6B1328;
+      --crimson-text: #FF8DA6;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
@@ -52,6 +56,11 @@
       border-radius: 16px; padding: 14px; margin-bottom: 12px;
     }
     .card.highlight { border-color: var(--accent); }
+    .card.spicy {
+      background: linear-gradient(160deg, var(--crimson-deep), var(--surface));
+      border-color: var(--crimson-border);
+      box-shadow: 0 0 24px rgba(184, 29, 62, 0.14);
+    }
     .btn {
       width: 100%; background: var(--accent); color: var(--on-accent);
       border: none; border-radius: 12px; padding: 13px 16px;
@@ -60,6 +69,9 @@
     .btn:disabled { opacity: 0.5; cursor: default; }
     .btn-secondary {
       background: var(--surface-2); color: var(--text); border: 1px solid var(--outline);
+    }
+    .btn-crimson {
+      background: var(--crimson); color: #FFF5F7;
     }
     .row { display: flex; gap: 10px; align-items: center; }
     input[type="text"], input[type="password"] {
@@ -74,6 +86,22 @@
       text-transform: uppercase; padding: 4px 8px; border-radius: 999px;
       background: var(--surface-2); color: var(--accent); border: 1px solid var(--outline);
     }
+    .badge.spicy {
+      background: rgba(184, 29, 62, 0.22);
+      color: var(--crimson-text);
+      border-color: var(--crimson-border);
+    }
+    .spicy-toggle {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 12px; border-radius: 12px;
+      background: var(--surface-2); border: 1px solid var(--outline);
+      margin-top: 10px; cursor: pointer; user-select: none;
+    }
+    .spicy-toggle.active {
+      background: rgba(184, 29, 62, 0.2);
+      border-color: var(--crimson);
+    }
+    .spicy-toggle input { width: 18px; height: 18px; accent-color: var(--crimson); }
     .preview-img {
       width: 100%; max-height: 280px; object-fit: cover;
       border-radius: 12px; margin: 10px 0; display: block; background: var(--surface-2);
@@ -95,11 +123,11 @@
     .locked-box {
       aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center;
       text-align: center; padding: 12px; color: var(--muted); font-size: 13px;
-      background: repeating-linear-gradient(45deg, #17191F, #17191F 10px, #1D2028 10px, #1D2028 20px);
+      background: repeating-linear-gradient(45deg, #150E12, #150E12 10px, #1D1218 10px, #1D1218 20px);
     }
     nav.tabs {
       position: fixed; left: 0; right: 0; bottom: 0;
-      background: rgba(14, 15, 18, 0.94); backdrop-filter: blur(12px);
+      background: rgba(12, 8, 10, 0.94); backdrop-filter: blur(12px);
       border-top: 1px solid var(--outline);
       padding: 8px 16px calc(var(--safe-bottom) + 8px);
       display: flex; justify-content: center; gap: 12px;
@@ -113,7 +141,7 @@
       background: var(--accent); color: var(--on-accent); border-color: var(--accent);
     }
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85);
+      position: fixed; inset: 0; background: rgba(6, 3, 5, 0.9);
       display: flex; align-items: center; justify-content: center;
       padding: 16px; z-index: 50;
     }
@@ -122,8 +150,28 @@
       background: var(--surface); border: 1px solid var(--outline);
       border-radius: 18px; padding: 16px;
     }
+    .modal.spicy {
+      background: linear-gradient(170deg, var(--crimson-deep), var(--surface));
+      border-color: var(--crimson-border);
+    }
     .modal img { width: 100%; border-radius: 12px; display: block; margin-bottom: 6px; }
+    .reveal-stage {
+      position: relative;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      touch-action: none;
+    }
+    .reveal-stage img {
+      pointer-events: none;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    .reveal-hint {
+      text-align: center; padding: 10px 12px; margin-bottom: 12px;
+      border-radius: 12px; font-size: 13px; font-weight: 600;
+      background: rgba(184, 29, 62, 0.22); color: var(--crimson-text);
+      border: 1px solid var(--crimson-border);
+    }
     .err { color: #ff7b7b; font-size: 13px; margin-top: 8px; }
+    .ok-msg { color: #9be8b0; font-size: 13px; margin-top: 8px; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -148,10 +196,29 @@
     </section>
 
     <main id="mainView" class="hidden">
+      <section id="pushCard" class="card spicy">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <strong>Instant iPhone Alerts</strong>
+          <span id="pushBadge" class="badge spicy">Web Push</span>
+        </div>
+        <div id="iosInstallHint" class="hidden">
+          <p class="muted" style="margin:4px 0 2px;">Tap <strong>Share → Add to Home Screen</strong> in Safari.</p>
+          <p class="muted" style="margin:0;">Open from your Home Screen icon to enable instant Red Room buzz alerts.</p>
+        </div>
+        <div id="pushControls">
+          <p id="pushStatusText" class="muted" style="margin:4px 0 10px;">Enable instant lock-screen alerts without opening the app.</p>
+          <div class="row">
+            <button id="enablePushBtn" class="btn btn-crimson" type="button">Enable Instant Alerts</button>
+            <button id="testPushBtn" class="btn btn-secondary" type="button">Test Red Room Buzz</button>
+          </div>
+          <div id="pushMsg" class="hidden"></div>
+        </div>
+      </section>
+
       <section id="darkroomTab">
         <div id="developingList"></div>
 
-        <div class="card">
+        <div id="composerCard" class="card">
           <div class="row" style="justify-content:space-between;margin-bottom:8px;">
             <strong id="composerTitle">Snap a new Relic</strong>
             <button id="clearReplyBtn" class="icon-btn hidden">Cancel reply</button>
@@ -163,6 +230,13 @@
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
           <input id="libraryInput" type="file" accept="image/*" class="hidden" />
           <img id="previewImg" class="preview-img hidden" alt="Preview" />
+          <label id="spicyToggleWrap" class="spicy-toggle">
+            <div>
+              <div style="font-size:14px;font-weight:600;color:var(--crimson-text);">Red Room · Velvet Film</div>
+              <div class="muted" style="font-size:12px;">Hold-to-reveal blur · GPS stripped</div>
+            </div>
+            <input id="spicyToggle" type="checkbox" />
+          </label>
           <div style="height:10px;"></div>
           <input id="captionInput" type="text" placeholder="Add a caption..." maxlength="180" />
           <div style="height:10px;"></div>
@@ -183,9 +257,9 @@
   </nav>
 
   <div id="detailModal" class="modal-backdrop hidden">
-    <div class="modal">
+    <div id="detailModalBox" class="modal">
       <div class="row" style="justify-content:space-between;margin-bottom:12px;">
-        <strong>Crystallized Relic</strong>
+        <strong id="modalTitle">Crystallized Relic</strong>
         <button id="closeModalBtn" class="icon-btn">Close</button>
       </div>
       <div id="modalBody"></div>
@@ -197,17 +271,46 @@
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 
+    (function consumeHashToken() {
+      if (window.location.hash && window.location.hash.includes("token=")) {
+        const params = new URLSearchParams(window.location.hash.slice(1));
+        const tok = params.get("token");
+        if (tok) {
+          localStorage.setItem("shmandel_token", tok.trim());
+        }
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    })();
+
     const state = {
       token: localStorage.getItem("shmandel_token") || "",
       me: null,
       relics: [],
       tab: "darkroom",
       replyRelicId: null,
+      replyLockedSpicy: false,
       selectedBlob: null,
       mediaCache: new Map(),
+      modalCleanup: null,
     };
 
     const $ = (id) => document.getElementById(id);
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const raw = atob(base64);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+
+    function arrayBufferToB64Url(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
 
     async function api(path, opts = {}) {
       const headers = new Headers(opts.headers || {});
@@ -222,21 +325,25 @@
       return res.json();
     }
 
-    async function loadAuthedImg(imgEl, filename) {
-      if (!filename) return;
-      if (state.mediaCache.has(filename)) {
-        imgEl.src = state.mediaCache.get(filename);
-        return;
-      }
+    async function fetchAuthedMediaUrl(filename) {
+      if (!filename) return null;
+      if (state.mediaCache.has(filename)) return state.mediaCache.get(filename);
       try {
         const res = await fetch(`/api/v1/media/${encodeURIComponent(filename)}`, {
           headers: { Authorization: `Bearer ${state.token}` },
         });
-        if (!res.ok) return;
+        if (!res.ok) return null;
         const url = URL.createObjectURL(await res.blob());
         state.mediaCache.set(filename, url);
-        imgEl.src = url;
-      } catch {}
+        return url;
+      } catch {
+        return null;
+      }
+    }
+
+    async function loadAuthedImg(imgEl, filename) {
+      const url = await fetchAuthedMediaUrl(filename);
+      if (url && imgEl) imgEl.src = url;
     }
 
     function fileToJpegBlob(file, maxDim = 1600) {
@@ -267,10 +374,115 @@
       });
     }
 
-    function setReplyRelic(relicId) {
+    function syncSpicyToggleUi() {
+      const cb = $("spicyToggle");
+      cb.disabled = state.replyLockedSpicy;
+      if (state.replyLockedSpicy) cb.checked = true;
+      $("spicyToggleWrap").classList.toggle("active", cb.checked);
+      $("composerCard").classList.toggle("spicy", cb.checked);
+    }
+
+    function setReplyRelic(relicId, isSpicy = false) {
       state.replyRelicId = relicId;
-      $("composerTitle").textContent = relicId ? "Develop partner's Relic" : "Snap a new Relic";
+      state.replyLockedSpicy = Boolean(relicId && isSpicy);
+      $("composerTitle").textContent = relicId
+        ? (state.replyLockedSpicy ? "Develop Red Room Relic" : "Develop partner's Relic")
+        : "Snap a new Relic";
       $("clearReplyBtn").classList.toggle("hidden", !relicId);
+      if (!relicId) {
+        $("spicyToggle").disabled = false;
+      }
+      syncSpicyToggleUi();
+    }
+
+    async function refreshPushUi() {
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+      if (isIos && !isStandalone) {
+        $("iosInstallHint").classList.remove("hidden");
+        $("pushControls").classList.add("hidden");
+        $("pushBadge").textContent = "Install PWA";
+        return;
+      }
+
+      $("iosInstallHint").classList.add("hidden");
+      $("pushControls").classList.remove("hidden");
+
+      const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+      if (!supported) {
+        $("pushStatusText").textContent = "Web Push is not supported in this browser.";
+        $("enablePushBtn").disabled = true;
+        return;
+      }
+
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub && Notification.permission === "granted") {
+          $("pushBadge").textContent = "Active";
+          $("pushStatusText").textContent = "Instant alerts active on this device.";
+          $("enablePushBtn").textContent = "Re-sync Alerts";
+        } else {
+          $("pushBadge").textContent = "Ready";
+        }
+      } catch {}
+    }
+
+    async function enableInstantAlerts() {
+      const msgEl = $("pushMsg");
+      msgEl.className = "hidden";
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          throw new Error("Notification permission denied.");
+        }
+        const reg = await navigator.serviceWorker.ready;
+        const { public_key } = await api("/web-push/vapid-public-key");
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(public_key),
+          });
+        }
+        const p256dh = arrayBufferToB64Url(sub.getKey("p256dh"));
+        const auth = arrayBufferToB64Url(sub.getKey("auth"));
+        await api("/web-push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            endpoint: sub.endpoint,
+            keys: { p256dh, auth },
+          }),
+        });
+        msgEl.textContent = "Instant alerts enabled and synced.";
+        msgEl.className = "ok-msg";
+        await refreshPushUi();
+      } catch (e) {
+        msgEl.textContent = e.message || "Failed to enable push alerts";
+        msgEl.className = "err";
+      }
+    }
+
+    async function testRedRoomBuzz() {
+      const msgEl = $("pushMsg");
+      msgEl.className = "hidden";
+      try {
+        const res = await api("/web-push/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ spicy: true }),
+        });
+        msgEl.textContent = res.sent > 0
+          ? `Sent Red Room buzz (${res.sent} device).`
+          : "No active push subscriptions on this user yet — enable alerts first.";
+        msgEl.className = res.sent > 0 ? "ok-msg" : "err";
+      } catch (e) {
+        msgEl.textContent = e.message || "Test push failed";
+        msgEl.className = "err";
+      }
     }
 
     function render() {
@@ -294,26 +506,30 @@
       devEl.innerHTML = "";
       for (const r of developing) {
         const myIsU1 = state.me.id === "u1";
-        const myThumb = myIsU1 ? r.u1_thumb : r.u2_thumb;
+        const myThumb = myIsU1 ? (r.is_spicy ? r.u1_blur_thumb || r.u1_thumb : r.u1_thumb) : (r.is_spicy ? r.u2_blur_thumb || r.u2_thumb : r.u2_thumb);
         const myCap = myIsU1 ? r.u1_caption : r.u2_caption;
         const needsMyReply = r.partner_submitted && !myThumb;
 
         const card = document.createElement("div");
-        card.className = `card${needsMyReply ? " highlight" : ""}`;
+        card.className = `card${needsMyReply ? " highlight" : ""}${r.is_spicy ? " spicy" : ""}`;
+        const badgeHtml = r.is_spicy
+          ? `<span class="badge spicy">Red Room · Velvet Film</span>`
+          : `<span class="badge">${needsMyReply ? "Unexposed" : "Developing"}</span>`;
+
         if (needsMyReply) {
           card.innerHTML = `
-            <span class="badge">Unexposed</span>
-            <p style="margin:8px 0 4px;font-weight:600;">Partner snapped a moment</p>
-            <p class="muted" style="margin:0 0 12px;">Upload your photo to crystallize and reveal both.</p>
-            <button class="btn">Develop &amp; Reveal</button>
+            ${badgeHtml}
+            <p style="margin:8px 0 4px;font-weight:600;">${r.is_spicy ? "Velvet film waiting" : "Partner snapped a moment"}</p>
+            <p class="muted" style="margin:0 0 12px;">${r.is_spicy ? "Expose your half to develop both frames." : "Upload your photo to crystallize and reveal both."}</p>
+            <button class="btn${r.is_spicy ? " btn-crimson" : ""}">Develop &amp; Reveal</button>
           `;
           card.querySelector("button").onclick = () => {
-            setReplyRelic(r.id);
+            setReplyRelic(r.id, r.is_spicy);
             $("cameraInput").click();
           };
         } else {
           card.innerHTML = `
-            <span class="badge">Developing</span>
+            ${badgeHtml}
             <p class="muted" style="margin:8px 0 0;">Waiting for partner to upload their counterpart.</p>
             <div class="dual-grid">
               <div class="frame">
@@ -325,7 +541,7 @@
               </div>
             </div>
           `;
-          card.querySelector(".cap").textContent = myCap || "Your shot";
+          card.querySelector(".cap").textContent = r.is_spicy ? "Velvet frame sealed" : (myCap || "Your shot");
           loadAuthedImg(card.querySelector("img"), myThumb);
         }
         devEl.appendChild(card);
@@ -338,12 +554,12 @@
       } else {
         for (const r of crystallized) {
           const card = document.createElement("div");
-          card.className = "card";
+          card.className = `card${r.is_spicy ? " spicy" : ""}`;
           card.style.cursor = "pointer";
           const dt = r.crystallized_at ? new Date(r.crystallized_at).toLocaleString() : "";
           card.innerHTML = `
             <div class="row" style="justify-content:space-between;">
-              <span class="badge">Crystallized</span>
+              <span class="badge${r.is_spicy ? " spicy" : ""}">${r.is_spicy ? "Red Room" : "Crystallized"}</span>
               <span class="muted">${dt}</span>
             </div>
             <div class="dual-grid">
@@ -351,29 +567,115 @@
               <div class="frame"><img data-slot="u2" alt="u2" /><div class="cap" data-cap="u2"></div></div>
             </div>
           `;
-          card.querySelector('[data-cap="u1"]').textContent = r.u1_caption || "u1";
-          card.querySelector('[data-cap="u2"]').textContent = r.u2_caption || "u2";
-          loadAuthedImg(card.querySelector('[data-slot="u1"]'), r.u1_thumb || r.u1_photo);
-          loadAuthedImg(card.querySelector('[data-slot="u2"]'), r.u2_thumb || r.u2_photo);
+          if (r.is_spicy) {
+            card.querySelector('[data-cap="u1"]').textContent = "Velvet Relic · Tap to open";
+            card.querySelector('[data-cap="u2"]').textContent = "Velvet Relic · Tap to open";
+            loadAuthedImg(card.querySelector('[data-slot="u1"]'), r.u1_blur_thumb);
+            loadAuthedImg(card.querySelector('[data-slot="u2"]'), r.u2_blur_thumb);
+          } else {
+            card.querySelector('[data-cap="u1"]').textContent = r.u1_caption || "u1";
+            card.querySelector('[data-cap="u2"]').textContent = r.u2_caption || "u2";
+            loadAuthedImg(card.querySelector('[data-slot="u1"]'), r.u1_thumb || r.u1_photo);
+            loadAuthedImg(card.querySelector('[data-slot="u2"]'), r.u2_thumb || r.u2_photo);
+          }
           card.onclick = () => openDetail(r);
           codexEl.appendChild(card);
         }
       }
     }
 
-    function openDetail(r) {
+    function closeModal() {
+      if (state.modalCleanup) {
+        state.modalCleanup();
+        state.modalCleanup = null;
+      }
+      $("detailModal").classList.add("hidden");
+    }
+
+    async function openDetail(r) {
+      if (state.modalCleanup) {
+        state.modalCleanup();
+        state.modalCleanup = null;
+      }
+      const box = $("detailModalBox");
       const body = $("modalBody");
+      box.classList.toggle("spicy", Boolean(r.is_spicy));
+      $("modalTitle").textContent = r.is_spicy ? "Red Room · Velvet Relic" : "Crystallized Relic";
+
+      if (!r.is_spicy) {
+        body.innerHTML = `
+          <img data-full="u1" alt="u1" />
+          <p class="muted" style="margin:0 0 14px;" data-cap="u1"></p>
+          <img data-full="u2" alt="u2" />
+          <p class="muted" style="margin:0;" data-cap="u2"></p>
+        `;
+        body.querySelector('[data-cap="u1"]').textContent = r.u1_caption || "User 1";
+        body.querySelector('[data-cap="u2"]').textContent = r.u2_caption || "User 2";
+        loadAuthedImg(body.querySelector('[data-full="u1"]'), r.u1_photo);
+        loadAuthedImg(body.querySelector('[data-full="u2"]'), r.u2_photo);
+        $("detailModal").classList.remove("hidden");
+        return;
+      }
+
       body.innerHTML = `
-        <img data-full="u1" alt="u1" />
-        <p class="muted" style="margin:0 0 14px;" data-cap="u1"></p>
-        <img data-full="u2" alt="u2" />
-        <p class="muted" style="margin:0;" data-cap="u2"></p>
+        <div class="reveal-hint" id="revealHint">Press and hold anywhere below to reveal</div>
+        <div class="reveal-stage" id="revealStage">
+          <img data-full="u1" alt="u1" />
+          <p class="muted" style="margin:0 0 14px;" data-cap="u1">Velvet Relic · Hold to reveal</p>
+          <img data-full="u2" alt="u2" />
+          <p class="muted" style="margin:0;" data-cap="u2">Velvet Relic · Hold to reveal</p>
+        </div>
       `;
-      body.querySelector('[data-cap="u1"]').textContent = r.u1_caption || "User 1";
-      body.querySelector('[data-cap="u2"]').textContent = r.u2_caption || "User 2";
-      loadAuthedImg(body.querySelector('[data-full="u1"]'), r.u1_photo);
-      loadAuthedImg(body.querySelector('[data-full="u2"]'), r.u2_photo);
       $("detailModal").classList.remove("hidden");
+
+      const img1 = body.querySelector('[data-full="u1"]');
+      const img2 = body.querySelector('[data-full="u2"]');
+      const cap1 = body.querySelector('[data-cap="u1"]');
+      const cap2 = body.querySelector('[data-cap="u2"]');
+      const stage = $("revealStage");
+      const hint = $("revealHint");
+
+      const [blur1Url, blur2Url, clear1Url, clear2Url] = await Promise.all([
+        fetchAuthedMediaUrl(r.u1_blur_thumb),
+        fetchAuthedMediaUrl(r.u2_blur_thumb),
+        fetchAuthedMediaUrl(r.u1_photo),
+        fetchAuthedMediaUrl(r.u2_photo),
+      ]);
+
+      const showBlur = () => {
+        if (blur1Url) img1.src = blur1Url;
+        if (blur2Url) img2.src = blur2Url;
+        cap1.textContent = "Velvet Relic · Hold to reveal";
+        cap2.textContent = "Velvet Relic · Hold to reveal";
+        hint.textContent = "Press and hold anywhere below to reveal";
+      };
+
+      const showClear = (e) => {
+        if (e && e.cancelable) e.preventDefault();
+        if (clear1Url) img1.src = clear1Url;
+        if (clear2Url) img2.src = clear2Url;
+        cap1.textContent = r.u1_caption || "User 1";
+        cap2.textContent = r.u2_caption || "User 2";
+        hint.textContent = "Revealed — release to veil";
+      };
+
+      showBlur();
+
+      const onVisibility = () => { if (document.hidden) showBlur(); };
+      stage.addEventListener("pointerdown", showClear);
+      stage.addEventListener("touchstart", showClear, { passive: false });
+      stage.addEventListener("pointerup", showBlur);
+      stage.addEventListener("pointercancel", showBlur);
+      stage.addEventListener("pointerleave", showBlur);
+      stage.addEventListener("touchend", showBlur);
+      stage.addEventListener("touchcancel", showBlur);
+      stage.addEventListener("contextmenu", (e) => e.preventDefault());
+      document.addEventListener("visibilitychange", onVisibility);
+
+      state.modalCleanup = () => {
+        showBlur();
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
     }
 
     async function sync() {
@@ -389,6 +691,7 @@
         state.me = await api("/me");
         localStorage.setItem("shmandel_token", state.token);
         await sync();
+        await refreshPushUi();
       } catch (e) {
         state.me = null;
         $("authErr").textContent = e.message;
@@ -421,11 +724,14 @@
     $("refreshBtn").onclick = () => sync().catch(() => {});
     $("tabDarkroom").onclick = () => { state.tab = "darkroom"; render(); };
     $("tabCodex").onclick = () => { state.tab = "codex"; render(); };
-    $("closeModalBtn").onclick = () => $("detailModal").classList.add("hidden");
-    $("detailModal").onclick = (e) => { if (e.target === $("detailModal")) $("detailModal").classList.add("hidden"); };
+    $("closeModalBtn").onclick = closeModal;
+    $("detailModal").onclick = (e) => { if (e.target === $("detailModal")) closeModal(); };
     $("cameraBtn").onclick = () => $("cameraInput").click();
     $("libraryBtn").onclick = () => $("libraryInput").click();
     $("clearReplyBtn").onclick = () => setReplyRelic(null);
+    $("spicyToggle").onchange = syncSpicyToggleUi;
+    $("enablePushBtn").onclick = enableInstantAlerts;
+    $("testPushBtn").onclick = testRedRoomBuzz;
     $("cameraInput").onchange = (e) => handleFileSelect(e.target.files[0]);
     $("libraryInput").onchange = (e) => handleFileSelect(e.target.files[0]);
 
@@ -439,6 +745,7 @@
         const fd = new FormData();
         fd.append("file", state.selectedBlob, "photo.jpg");
         fd.append("caption", $("captionInput").value.trim());
+        fd.append("is_spicy", $("spicyToggle").checked ? "true" : "false");
         if (state.replyRelicId) fd.append("relic_id", state.replyRelicId);
         await api("/relics/upload", { method: "POST", body: fd });
         state.selectedBlob = null;
@@ -446,6 +753,7 @@
         $("captionInput").value = "";
         $("cameraInput").value = "";
         $("libraryInput").value = "";
+        $("spicyToggle").checked = false;
         setReplyRelic(null);
         await sync();
       } catch (e) {
@@ -461,6 +769,7 @@
       if (!document.hidden && state.me) sync().catch(() => {});
     });
 
+    syncSpicyToggleUi();
     if (state.token) {
       connect(state.token);
     } else {

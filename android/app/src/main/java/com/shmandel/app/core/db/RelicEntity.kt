@@ -18,4 +18,7 @@ data class RelicEntity(
     val mySubmitted: Boolean,
     val expiresAtEpochMs: Long,
     val crystallizedAtEpochMs: Long?,
+    val isSpicy: Boolean = false,
+    val u1BlurThumb: String? = null,
+    val u2BlurThumb: String? = null,
 )

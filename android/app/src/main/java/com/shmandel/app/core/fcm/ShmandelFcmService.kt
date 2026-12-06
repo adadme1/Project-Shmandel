@@ -35,11 +35,14 @@ class ShmandelFcmService : FirebaseMessagingService() {
         if (data.isEmpty()) return
         val app = applicationContext as? ShmandelApp ?: return
 
+        val isSpicy = data["is_spicy"] == "true"
+
         runBlocking(Dispatchers.IO) {
             when (data["type"]) {
                 "RELIC_UNEXPOSED" -> {
                     val relicId = data["relic_id"] ?: return@runBlocking
                     val existing = app.db.relicDao().getById(relicId)
+                    val effectiveSpicy = isSpicy || (existing?.isSpicy == true)
                     val expiresAt = parseIsoEpochMs(data["expires_at"])
                         ?: existing?.expiresAtEpochMs
                         ?: (System.currentTimeMillis() + 86_400_000L)
@@ -58,6 +61,9 @@ class ShmandelFcmService : FirebaseMessagingService() {
                             mySubmitted = existing?.mySubmitted ?: false,
                             expiresAtEpochMs = expiresAt,
                             crystallizedAtEpochMs = null,
+                            isSpicy = effectiveSpicy,
+                            u1BlurThumb = existing?.u1BlurThumb,
+                            u2BlurThumb = existing?.u2BlurThumb,
                         )
                     )
                     ShmandelWidgetState.updateAllWidgets(applicationContext)
@@ -72,6 +78,7 @@ class ShmandelFcmService : FirebaseMessagingService() {
                         relicId,
                         data["initiator_name"],
                         expiresAt,
+                        isSpicy = effectiveSpicy,
                     )
                 }
 
@@ -85,6 +92,7 @@ class ShmandelFcmService : FirebaseMessagingService() {
                     } == true
                     if (!synced && relicId != null) {
                         val existing = app.db.relicDao().getById(relicId)
+                        val effectiveSpicy = isSpicy || (existing?.isSpicy == true)
                         app.db.relicDao().upsert(
                             RelicEntity(
                                 id = relicId,
@@ -100,6 +108,9 @@ class ShmandelFcmService : FirebaseMessagingService() {
                                 mySubmitted = true,
                                 expiresAtEpochMs = existing?.expiresAtEpochMs ?: System.currentTimeMillis(),
                                 crystallizedAtEpochMs = System.currentTimeMillis(),
+                                isSpicy = effectiveSpicy,
+                                u1BlurThumb = data["blur_thumb_u1"] ?: existing?.u1BlurThumb,
+                                u2BlurThumb = data["blur_thumb_u2"] ?: existing?.u2BlurThumb,
                             )
                         )
                         ShmandelWidgetState.updateAllWidgets(applicationContext)
@@ -108,16 +119,26 @@ class ShmandelFcmService : FirebaseMessagingService() {
                         ShmandelNotifications.cancelDarkroomExpiry(applicationContext, relicId)
                         if (!app.repository.consumeSelfCrystallized(relicId)) {
                             val stored = app.db.relicDao().getById(relicId)
-                            val captionText = listOfNotNull(
-                                stored?.u1Caption?.trim()?.takeIf { it.isNotEmpty() },
-                                stored?.u2Caption?.trim()?.takeIf { it.isNotEmpty() },
-                            ).joinToString(" / ").takeIf { it.isNotEmpty() }
-                            val previewBitmap = loadPreviewBitmap(app, data["thumb_u2"] ?: data["thumb_u1"])
+                            val effectiveSpicy = isSpicy || (stored?.isSpicy == true)
+                            val captionText = if (effectiveSpicy) {
+                                null
+                            } else {
+                                listOfNotNull(
+                                    stored?.u1Caption?.trim()?.takeIf { it.isNotEmpty() },
+                                    stored?.u2Caption?.trim()?.takeIf { it.isNotEmpty() },
+                                ).joinToString(" / ").takeIf { it.isNotEmpty() }
+                            }
+                            val previewBitmap = if (effectiveSpicy) {
+                                null
+                            } else {
+                                loadPreviewBitmap(app, data["thumb_u2"] ?: data["thumb_u1"])
+                            }
                             ShmandelNotifications.showRelicCrystallized(
                                 applicationContext,
                                 relicId,
                                 previewBitmap,
                                 captionText,
+                                isSpicy = effectiveSpicy,
                             )
                         }
                     }

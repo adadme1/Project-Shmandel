@@ -10,6 +10,17 @@ enum ShmandelColors {
     static let outline = Color(hex: 0x4A2736)
     static let accent = Color(hex: 0xE0B36A)
     static let onAccent = Color(hex: 0x170E07)
+
+    static let spicyAccent = Color(hex: 0xE62E52)
+    static let spicyAccentDeep = Color(hex: 0x8C102B)
+    static let spicyAccentGlow = Color(hex: 0xFF5C7A)
+    static let spicySurface = Color(hex: 0x1D070D)
+    static let spicySurfaceElevated = Color(hex: 0x3A0C1A)
+    static let spicyOutline = Color(hex: 0x6E1830)
+    static let spicyOnAccent = Color(hex: 0xFFF5F7)
+    static let spicyVineDark = Color(hex: 0x470817)
+    static let spicyVineMid = Color(hex: 0xB8193B)
+    static let spicyVineTip = Color(hex: 0xFF6B88)
 }
 
 extension Color {

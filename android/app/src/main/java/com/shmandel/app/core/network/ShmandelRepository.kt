@@ -326,6 +326,7 @@ class ShmandelRepository(
         questId: String? = null,
         lat: Double? = null,
         lng: Double? = null,
+        isSpicy: Boolean = false,
     ): RelicEntity {
         val textPlain = "text/plain".toMediaType()
         val imageJpeg = "image/jpeg".toMediaType()
@@ -340,6 +341,7 @@ class ShmandelRepository(
             caption = caption.toRequestBody(textPlain),
             lat = lat?.toString()?.toRequestBody(textPlain),
             lng = lng?.toString()?.toRequestBody(textPlain),
+            isSpicy = (if (isSpicy) "true" else "false").toRequestBody(textPlain),
             file = filePart,
         )
         val entity = dto.toEntity(currentUserId)

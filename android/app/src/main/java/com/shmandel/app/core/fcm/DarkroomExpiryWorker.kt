@@ -26,7 +26,12 @@ class DarkroomExpiryWorker(
             !relic.mySubmitted &&
             remainingMs > 0L
         ) {
-            ShmandelNotifications.showDarkroomExpiryWarning(applicationContext, relic.id, remainingMs)
+            ShmandelNotifications.showDarkroomExpiryWarning(
+                applicationContext,
+                relic.id,
+                remainingMs,
+                isSpicy = relic.isSpicy,
+            )
         }
         return Result.success()
     }

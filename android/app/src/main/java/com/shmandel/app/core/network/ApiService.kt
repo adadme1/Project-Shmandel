@@ -35,6 +35,7 @@ interface ApiService {
         @Part("caption") caption: RequestBody,
         @Part("lat") lat: RequestBody? = null,
         @Part("lng") lng: RequestBody? = null,
+        @Part("is_spicy") isSpicy: RequestBody? = null,
         @Part file: MultipartBody.Part,
     ): RelicDto
 

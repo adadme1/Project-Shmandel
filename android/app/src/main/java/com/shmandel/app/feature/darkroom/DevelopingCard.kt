@@ -26,9 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.theme.LiquidGlass
+import com.shmandel.app.core.theme.RedRoomGlassCard
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.liquidClickable
 import java.util.concurrent.TimeUnit
@@ -49,19 +51,146 @@ fun DevelopingCard(
         initialValue = 0.45f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1100),
+            animation = tween(if (relic.isSpicy) 850 else 1100),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "dotAlpha",
     )
 
-    LiquidGlass(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        tintAlpha = 0.56f,
-        highlighted = waitingOnMe,
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+    if (relic.isSpicy) {
+        RedRoomGlassCard(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            tintAlpha = 0.76f,
+            highlighted = waitingOnMe,
+            vineIntensity = 0.9f,
+        ) {
+            DevelopingCardBody(
+                relic = relic,
+                waitingOnMe = waitingOnMe,
+                hoursLeft = hoursLeft,
+                minsLeft = minsLeft,
+                dotAlpha = dotAlpha,
+                onRespondCapture = onRespondCapture,
+            )
+        }
+    } else {
+        LiquidGlass(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            tintAlpha = 0.56f,
+            highlighted = waitingOnMe,
+        ) {
+            DevelopingCardBody(
+                relic = relic,
+                waitingOnMe = waitingOnMe,
+                hoursLeft = hoursLeft,
+                minsLeft = minsLeft,
+                dotAlpha = dotAlpha,
+                onRespondCapture = onRespondCapture,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DevelopingCardBody(
+    relic: RelicEntity,
+    waitingOnMe: Boolean,
+    hoursLeft: Long,
+    minsLeft: Long,
+    dotAlpha: Float,
+    onRespondCapture: (String) -> Unit,
+) {
+    val isSpicy = relic.isSpicy
+    Column(modifier = Modifier.padding(18.dp)) {
+        if (isSpicy) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (waitingOnMe) {
+                                    ShmandelColors.SpicyAccent.copy(alpha = dotAlpha)
+                                } else {
+                                    ShmandelColors.SpicyAccentGlow.copy(alpha = 0.7f)
+                                }
+                            ),
+                    )
+                    Text(
+                        text = if (waitingOnMe) "RED ROOM · NEW" else "RED ROOM · DEVELOPING",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = ShmandelColors.SpicyAccentGlow,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(ShmandelColors.SpicySurfaceElevated.copy(alpha = 0.8f)),
+                ) {
+                    Text(
+                        text = "${hoursLeft}h ${minsLeft}m",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ShmandelColors.SpicyOnAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = if (waitingOnMe) "Velvet film waiting" else "Sealed in Red Room",
+                style = MaterialTheme.typography.titleMedium,
+                color = ShmandelColors.SpicyOnAccent,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (waitingOnMe) {
+                    "Expose your half · 24h seal"
+                } else {
+                    "Waiting behind crimson glass for your partner."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = ShmandelColors.OnSurfaceMuted,
+            )
+
+            if (waitingOnMe) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    ShmandelColors.SpicyAccent,
+                                    ShmandelColors.SpicyAccentDeep,
+                                )
+                            )
+                        )
+                        .liquidClickable { onRespondCapture(relic.id) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Enter Red Room",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ShmandelColors.SpicyOnAccent,
+                    )
+                }
+            }
+        } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

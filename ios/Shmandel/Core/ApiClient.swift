@@ -120,7 +120,8 @@ final class ApiClient {
         caption: String,
         lat: Double?,
         lng: Double?,
-        jpegData: Data
+        jpegData: Data,
+        isSpicy: Bool = false
     ) async throws -> RelicDTO {
         let boundary = "Boundary-\(UUID().uuidString)"
         var body = Data()
@@ -134,6 +135,7 @@ final class ApiClient {
         if let relicId, !relicId.isEmpty { appendField("relic_id", relicId) }
         if let questId, !questId.isEmpty { appendField("quest_id", questId) }
         appendField("caption", caption)
+        appendField("is_spicy", isSpicy ? "true" : "false")
         if let lat { appendField("lat", String(lat)) }
         if let lng { appendField("lng", String(lng)) }
 

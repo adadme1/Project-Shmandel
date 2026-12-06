@@ -3,8 +3,8 @@
   "short_name": "Shmandel",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0E0F12",
-  "theme_color": "#0E0F12",
+  "background_color": "#0C080A",
+  "theme_color": "#0C080A",
   "icons": [
     {
       "src": "/icon.svg",

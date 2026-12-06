@@ -18,7 +18,7 @@ from sqlmodel import Session, select
 from app.auth import get_session
 from app.config import Settings, load_settings
 from app.db import build_engine, init_db
-from app.main import _save_jpeg_and_thumb
+from app.main import _ensure_blur_thumb_for_existing, _save_media_variants
 from app.models import (
     DraftSession,
     EnvironmentType,
@@ -112,6 +112,7 @@ class SpotAdminPayload(BaseModel):
 
 class RelicUpdate(BaseModel):
     status: Optional[RelicStatus] = None
+    is_spicy: Optional[bool] = None
     u1_caption: Optional[str] = None
     u2_caption: Optional[str] = None
     lat: Optional[float] = None
@@ -167,7 +168,7 @@ def get_overview(request: Request, session: Session = Depends(get_session)) -> d
 
     referenced: set[str] = set()
     for r in relics:
-        for fn in (r.u1_photo, r.u1_thumb, r.u2_photo, r.u2_thumb):
+        for fn in (r.u1_photo, r.u1_thumb, r.u1_blur_thumb, r.u2_photo, r.u2_thumb, r.u2_blur_thumb):
             if fn:
                 referenced.add(fn)
 
@@ -271,34 +272,68 @@ async def upload_relic_admin(
     relic_id: Optional[str] = Form(None),
     lat: Optional[float] = Form(None),
     lng: Optional[float] = Form(None),
+    is_spicy: bool = Form(False),
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     if user_id not in ("u1", "u2"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="user_id must be u1 or u2")
     raw = await file.read()
-    photo_name, thumb_name = _save_jpeg_and_thumb(raw, request.app.state.settings.media_dir)
+    media_dir: Path = request.app.state.settings.media_dir
     now = utcnow()
 
     if not relic_id:
+        spicy = bool(is_spicy)
+        photo_name, thumb_name, blur_name = _save_media_variants(raw, media_dir, spicy=spicy)
         relic = Relic(
             status=RelicStatus.DEVELOPING,
             initiator_id=user_id,
-            lat=lat,
-            lng=lng,
+            is_spicy=spicy,
+            lat=None if spicy else lat,
+            lng=None if spicy else lng,
             expires_at=now + timedelta(hours=24),
         )
         if user_id == "u1":
-            relic.u1_photo, relic.u1_thumb, relic.u1_caption = photo_name, thumb_name, caption
+            relic.u1_photo, relic.u1_thumb, relic.u1_blur_thumb, relic.u1_caption = (
+                photo_name,
+                thumb_name,
+                blur_name,
+                caption,
+            )
         else:
-            relic.u2_photo, relic.u2_thumb, relic.u2_caption = photo_name, thumb_name, caption
+            relic.u2_photo, relic.u2_thumb, relic.u2_blur_thumb, relic.u2_caption = (
+                photo_name,
+                thumb_name,
+                blur_name,
+                caption,
+            )
     else:
         relic = session.get(Relic, relic_id)
         if relic is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Relic not found")
+        effective_spicy = relic.is_spicy or bool(is_spicy)
+        photo_name, thumb_name, blur_name = _save_media_variants(raw, media_dir, spicy=effective_spicy)
         if user_id == "u1":
-            relic.u1_photo, relic.u1_thumb, relic.u1_caption = photo_name, thumb_name, caption
+            relic.u1_photo, relic.u1_thumb, relic.u1_blur_thumb, relic.u1_caption = (
+                photo_name,
+                thumb_name,
+                blur_name,
+                caption,
+            )
         else:
-            relic.u2_photo, relic.u2_thumb, relic.u2_caption = photo_name, thumb_name, caption
+            relic.u2_photo, relic.u2_thumb, relic.u2_blur_thumb, relic.u2_caption = (
+                photo_name,
+                thumb_name,
+                blur_name,
+                caption,
+            )
+        if effective_spicy:
+            relic.is_spicy = True
+            relic.lat = None
+            relic.lng = None
+            if user_id == "u1" and relic.u2_photo and not relic.u2_blur_thumb:
+                relic.u2_blur_thumb = _ensure_blur_thumb_for_existing(relic.u2_photo, media_dir)
+            elif user_id == "u2" and relic.u1_photo and not relic.u1_blur_thumb:
+                relic.u1_blur_thumb = _ensure_blur_thumb_for_existing(relic.u1_photo, media_dir)
         if relic.u1_photo and relic.u2_photo:
             relic.status = RelicStatus.CRYSTALLIZED
             relic.crystallized_at = now
@@ -310,7 +345,12 @@ async def upload_relic_admin(
 
 
 @admin_router.put("/relics/{relic_id}")
-def update_relic(relic_id: str, body: RelicUpdate, session: Session = Depends(get_session)) -> dict[str, Any]:
+def update_relic(
+    relic_id: str,
+    body: RelicUpdate,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
     relic = session.get(Relic, relic_id)
     if relic is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Relic not found")
@@ -318,13 +358,23 @@ def update_relic(relic_id: str, body: RelicUpdate, session: Session = Depends(ge
         relic.status = body.status
         if body.status == RelicStatus.CRYSTALLIZED and relic.crystallized_at is None:
             relic.crystallized_at = utcnow()
+    if body.is_spicy is not None:
+        relic.is_spicy = body.is_spicy
+        if body.is_spicy:
+            relic.lat = None
+            relic.lng = None
+            media_dir: Path = request.app.state.settings.media_dir
+            if relic.u1_photo and not relic.u1_blur_thumb:
+                relic.u1_blur_thumb = _ensure_blur_thumb_for_existing(relic.u1_photo, media_dir)
+            if relic.u2_photo and not relic.u2_blur_thumb:
+                relic.u2_blur_thumb = _ensure_blur_thumb_for_existing(relic.u2_photo, media_dir)
     if body.u1_caption is not None:
         relic.u1_caption = body.u1_caption
     if body.u2_caption is not None:
         relic.u2_caption = body.u2_caption
-    if body.lat is not None:
+    if body.lat is not None and not relic.is_spicy:
         relic.lat = body.lat
-    if body.lng is not None:
+    if body.lng is not None and not relic.is_spicy:
         relic.lng = body.lng
     session.add(relic)
     session.commit()
@@ -342,7 +392,14 @@ def delete_relic(
     relic = session.get(Relic, relic_id)
     if relic is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Relic not found")
-    files = [relic.u1_photo, relic.u1_thumb, relic.u2_photo, relic.u2_thumb]
+    files = [
+        relic.u1_photo,
+        relic.u1_thumb,
+        relic.u1_blur_thumb,
+        relic.u2_photo,
+        relic.u2_thumb,
+        relic.u2_blur_thumb,
+    ]
     session.delete(relic)
     session.commit()
     if delete_files:
@@ -449,7 +506,7 @@ def delete_media_admin(filename: str, request: Request, session: Session = Depen
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
     for r in session.exec(select(Relic)).all():
         changed = False
-        for field in ("u1_photo", "u1_thumb", "u2_photo", "u2_thumb"):
+        for field in ("u1_photo", "u1_thumb", "u1_blur_thumb", "u2_photo", "u2_thumb", "u2_blur_thumb"):
             if getattr(r, field) == safe:
                 setattr(r, field, None)
                 changed = True

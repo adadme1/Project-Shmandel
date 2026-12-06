@@ -3,10 +3,12 @@ import UserNotifications
 
 enum ShmandelNotificationCategory {
     static let darkroom = "SHMANDEL_DARKROOM"
+    static let redroom = "SHMANDEL_REDROOM"
     static let forge = "SHMANDEL_FORGE"
     static let codex = "SHMANDEL_CODEX"
 
     static let openCaptureAction = "OPEN_CAPTURE"
+    static let openRedRoomAction = "OPEN_REDROOM"
     static let openForgeAction = "OPEN_FORGE"
     static let openCodexAction = "OPEN_CODEX"
 }
@@ -23,6 +25,11 @@ final class NotificationManager {
     private let lastQuestIdKey = "notif_last_quest_id"
 
     private let expiryIdentifierPrefix = "shmandel-expiry-"
+    private let spicyBurstPrefix = "shmandel-spicy-burst-"
+
+    private var redRoomSound: UNNotificationSound {
+        UNNotificationSound(named: UNNotificationSoundName("redroom_pulse.wav"))
+    }
 
     private init() {}
 
@@ -35,6 +42,18 @@ final class NotificationManager {
         let darkroomCategory = UNNotificationCategory(
             identifier: ShmandelNotificationCategory.darkroom,
             actions: [captureAction],
+            intentIdentifiers: [],
+            options: []
+        )
+
+        let redRoomAction = UNNotificationAction(
+            identifier: ShmandelNotificationCategory.openRedRoomAction,
+            title: "Enter Red Room",
+            options: [.foreground]
+        )
+        let redRoomCategory = UNNotificationCategory(
+            identifier: ShmandelNotificationCategory.redroom,
+            actions: [redRoomAction],
             intentIdentifiers: [],
             options: []
         )
@@ -63,7 +82,7 @@ final class NotificationManager {
             options: []
         )
 
-        center.setNotificationCategories([darkroomCategory, forgeCategory, codexCategory])
+        center.setNotificationCategories([darkroomCategory, redRoomCategory, forgeCategory, codexCategory])
     }
 
     func authorizationStatus() async -> UNAuthorizationStatus {
@@ -116,6 +135,49 @@ final class NotificationManager {
             return true
         } catch {
             return false
+        }
+    }
+
+    func sendSpicyTestNotification() async -> Bool {
+        registerCategories()
+        var status = await authorizationStatus()
+        if status == .notDetermined {
+            let granted = await requestAuthorization()
+            if !granted { return false }
+            status = await authorizationStatus()
+        }
+        guard isAuthorized(status) else { return false }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Red Room"
+        content.body = "Velvet film waiting · Expose your half"
+        content.sound = redRoomSound
+        content.categoryIdentifier = ShmandelNotificationCategory.redroom
+        content.userInfo = ["deeplink": ShmandelWidgetURL.codex().absoluteString]
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1.0, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "shmandel-spicy-test-\(UUID().uuidString)",
+            content: content,
+            trigger: trigger
+        )
+        do {
+            try await center.add(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func cancelSpicyBursts() {
+        let prefix = spicyBurstPrefix
+        center.getPendingNotificationRequests { [center] requests in
+            let ids = requests
+                .map(\.identifier)
+                .filter { $0.hasPrefix(prefix) }
+            if !ids.isEmpty {
+                center.removePendingNotificationRequests(withIdentifiers: ids)
+            }
         }
     }
 
@@ -174,15 +236,32 @@ final class NotificationManager {
                 seenUnexposed.insert(relic.id)
                 if canDeliver && ShmandelShared.notifDarkroomEnabled {
                     let remaining = remainingText(until: WidgetSnapshotStore.parseISO8601(relic.expiresAt), now: now)
-                    let body = remaining.map { "\($0) left to expose your half together." }
-                        ?? "Take your photo to reveal both frames together."
-                    await scheduleImmediate(
-                        id: "shmandel-unexposed-\(relic.id)",
-                        title: "Darkroom · Partner snapped a moment",
-                        body: body,
-                        category: ShmandelNotificationCategory.darkroom,
-                        deeplink: ShmandelWidgetURL.capture(relicId: relic.id).absoluteString
-                    )
+                    if relic.spicy {
+                        let body = remaining.map { "Velvet film waiting · \($0) left" }
+                            ?? "Velvet film waiting · Expose your half"
+                        let delays: [TimeInterval] = [0.5, 2.8, 5.2, 7.6]
+                        for (idx, delay) in delays.enumerated() {
+                            await scheduleNotification(
+                                id: "\(spicyBurstPrefix)\(relic.id)-\(idx)",
+                                title: "Red Room",
+                                body: body,
+                                sound: redRoomSound,
+                                category: ShmandelNotificationCategory.redroom,
+                                deeplink: ShmandelWidgetURL.capture(relicId: relic.id).absoluteString,
+                                delay: delay
+                            )
+                        }
+                    } else {
+                        let body = remaining.map { "\($0) left to expose your half together." }
+                            ?? "Take your photo to reveal both frames together."
+                        await scheduleImmediate(
+                            id: "shmandel-unexposed-\(relic.id)",
+                            title: "Darkroom · Partner snapped a moment",
+                            body: body,
+                            category: ShmandelNotificationCategory.darkroom,
+                            deeplink: ShmandelWidgetURL.capture(relicId: relic.id).absoluteString
+                        )
+                    }
                 }
             }
         }
@@ -199,19 +278,34 @@ final class NotificationManager {
             seenCrystallizedSet.insert(relic.id)
             seenCrystallized.append(relic.id)
             if canDeliver && ShmandelShared.notifCodexEnabled {
-                let parts = [relic.u1Caption, relic.u2Caption]
-                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-                let body = parts.isEmpty
-                    ? "Both frames are developed — open the Codex to reveal."
-                    : parts.joined(separator: " / ")
-                await scheduleImmediate(
-                    id: "shmandel-crystallized-\(relic.id)",
-                    title: "Relic Crystallized",
-                    body: body,
-                    category: ShmandelNotificationCategory.codex,
-                    deeplink: ShmandelWidgetURL.codex(relicId: relic.id).absoluteString
-                )
+                if relic.spicy {
+                    let delays: [TimeInterval] = [0.5, 2.8]
+                    for (idx, delay) in delays.enumerated() {
+                        await scheduleNotification(
+                            id: "\(spicyBurstPrefix)crys-\(relic.id)-\(idx)",
+                            title: "Red Room",
+                            body: "Velvet film developed · Hold inside app to reveal",
+                            sound: redRoomSound,
+                            category: ShmandelNotificationCategory.redroom,
+                            deeplink: ShmandelWidgetURL.codex(relicId: relic.id).absoluteString,
+                            delay: delay
+                        )
+                    }
+                } else {
+                    let parts = [relic.u1Caption, relic.u2Caption]
+                        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                    let body = parts.isEmpty
+                        ? "Both frames are developed — open the Codex to reveal."
+                        : parts.joined(separator: " / ")
+                    await scheduleImmediate(
+                        id: "shmandel-crystallized-\(relic.id)",
+                        title: "Relic Crystallized",
+                        body: body,
+                        category: ShmandelNotificationCategory.codex,
+                        deeplink: ShmandelWidgetURL.codex(relicId: relic.id).absoluteString
+                    )
+                }
             }
         }
         if seenCrystallized.count > 120 {
@@ -300,10 +394,17 @@ final class NotificationManager {
 
             if !existingExpiryIds.contains(reqId) {
                 let content = UNMutableNotificationContent()
-                content.title = "Darkroom · 2 hours left"
-                content.body = "Snap your half before this film roll expires."
-                content.sound = .default
-                content.categoryIdentifier = ShmandelNotificationCategory.darkroom
+                if relic.spicy {
+                    content.title = "Red Room · Film fading soon"
+                    content.body = "Expose your half before this velvet roll expires."
+                    content.sound = redRoomSound
+                    content.categoryIdentifier = ShmandelNotificationCategory.redroom
+                } else {
+                    content.title = "Darkroom · 2 hours left"
+                    content.body = "Snap your half before this film roll expires."
+                    content.sound = .default
+                    content.categoryIdentifier = ShmandelNotificationCategory.darkroom
+                }
                 content.userInfo = ["deeplink": ShmandelWidgetURL.capture(relicId: relic.id).absoluteString]
 
                 let trigger = UNTimeIntervalNotificationTrigger(
@@ -328,14 +429,34 @@ final class NotificationManager {
         category: String,
         deeplink: String
     ) async {
+        await scheduleNotification(
+            id: id,
+            title: title,
+            body: body,
+            sound: .default,
+            category: category,
+            deeplink: deeplink,
+            delay: 0.4
+        )
+    }
+
+    private func scheduleNotification(
+        id: String,
+        title: String,
+        body: String,
+        sound: UNNotificationSound,
+        category: String,
+        deeplink: String,
+        delay: TimeInterval
+    ) async {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        content.sound = sound
         content.categoryIdentifier = category
         content.userInfo = ["deeplink": deeplink]
 
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.4, repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(0.2, delay), repeats: false)
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         try? await center.add(request)
     }

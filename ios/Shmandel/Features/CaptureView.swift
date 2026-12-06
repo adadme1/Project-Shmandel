@@ -284,13 +284,17 @@ struct CaptureView: View {
     let relicId: String?
     let questId: String?
     var initialSource: String? = nil
+    var lockedSpicy: Bool = false
+    var onSpicyChanged: (Bool) -> Void = { _ in }
     let onDone: () -> Void
     let onCancel: () -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var capturedImage: UIImage?
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var caption = ""
     @State private var attachLocation = true
+    @State private var isSpicy = false
     @State private var uploading = false
     @State private var errorText: String?
     @State private var showCamera = false
@@ -298,13 +302,43 @@ struct CaptureView: View {
     @State private var didAutoOpen = false
     @FocusState private var captionFocused: Bool
 
+    private var effectiveLockedSpicy: Bool {
+        lockedSpicy || (relicId.flatMap { id in store.relics.first(where: { $0.id == id })?.spicy } ?? false)
+    }
+
+    private var spicyBinding: Binding<Bool> {
+        Binding(
+            get: { isSpicy },
+            set: { next in
+                guard !effectiveLockedSpicy else { return }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    isSpicy = next
+                    if next {
+                        attachLocation = false
+                    }
+                }
+                if next {
+                    RedRoomHaptics.shared.playTogglePulse()
+                }
+                onSpicyChanged(next)
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
-                LiquidBackdrop()
+                if isSpicy {
+                    RedRoomBackdrop()
+                    RedRoomVinesOverlay(intensity: 0.72, animated: true)
+                        .ignoresSafeArea()
+                } else {
+                    LiquidBackdrop()
+                }
+
                 ScrollView {
                     VStack(spacing: 16) {
-                        LiquidGlassCard {
+                        CaptureAdaptiveCard(isSpicy: isSpicy) {
                             VStack(spacing: 14) {
                                 if let img = capturedImage {
                                     ZStack(alignment: .topTrailing) {
@@ -327,12 +361,16 @@ struct CaptureView: View {
                                     }
                                 } else {
                                     VStack(spacing: 10) {
-                                        Image(systemName: "camera.aperture")
+                                        Image(systemName: isSpicy ? "flame.fill" : "camera.aperture")
                                             .font(.system(size: 40))
-                                            .foregroundColor(ShmandelColors.accent)
-                                        Text(relicId != nil ? "Respond to Partner's Relic" : "New Polaroid Relic")
-                                            .font(.system(size: 17, weight: .semibold))
-                                            .foregroundColor(ShmandelColors.onBackground)
+                                            .foregroundColor(isSpicy ? ShmandelColors.spicyAccent : ShmandelColors.accent)
+                                        Text(
+                                            relicId != nil
+                                                ? (isSpicy ? "Expose Red Room" : "Respond to Partner's Relic")
+                                                : (isSpicy ? "New Red Room Film" : "New Polaroid Relic")
+                                        )
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundColor(ShmandelColors.onBackground)
                                     }
                                     .frame(height: 220)
                                     .frame(maxWidth: .infinity)
@@ -362,7 +400,13 @@ struct CaptureView: View {
                             .padding(16)
                         }
 
-                        LiquidGlassCard {
+                        RedRoomToggleCard(
+                            isSpicy: spicyBinding,
+                            lockedSpicy: effectiveLockedSpicy,
+                            disabled: uploading
+                        )
+
+                        CaptureAdaptiveCard(isSpicy: isSpicy) {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("CAPTION")
                                     .font(.system(size: 11, weight: .semibold))
@@ -373,13 +417,24 @@ struct CaptureView: View {
                                     .onSubmit { captionFocused = false }
                                     .foregroundColor(ShmandelColors.onBackground)
                                     .padding(12)
-                                    .background(ShmandelColors.surfaceVariant)
+                                    .background(isSpicy ? ShmandelColors.spicySurfaceElevated.opacity(0.75) : ShmandelColors.surfaceVariant)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
 
-                                Toggle("Attach GPS pin", isOn: $attachLocation)
-                                    .tint(ShmandelColors.accent)
-                                    .foregroundColor(ShmandelColors.onBackground)
-                                    .font(.system(size: 14))
+                                if isSpicy {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "location.slash.fill")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(ShmandelColors.spicyAccentGlow)
+                                        Text("GPS pin disabled in Red Room")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                                    }
+                                } else {
+                                    Toggle("Attach GPS pin", isOn: $attachLocation)
+                                        .tint(ShmandelColors.accent)
+                                        .foregroundColor(ShmandelColors.onBackground)
+                                        .font(.system(size: 14))
+                                }
                             }
                             .padding(16)
                         }
@@ -390,13 +445,34 @@ struct CaptureView: View {
                                 .foregroundColor(.red)
                         }
 
-                        AccentPillButton(
-                            title: uploading ? "Developing..." : "Upload Relic",
-                            icon: "arrow.up.circle.fill",
-                            disabled: capturedImage == nil || uploading
-                        ) {
-                            captionFocused = false
-                            Task { await upload() }
+                        if isSpicy {
+                            Button {
+                                captionFocused = false
+                                Task { await upload() }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "flame.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                    Text(uploading ? "Developing..." : (relicId != nil ? "Reveal Red Room" : "Seal in Red Room"))
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                .foregroundColor(ShmandelColors.spicyOnAccent)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: .infinity)
+                                .background(ShmandelColors.spicyAccent.opacity((capturedImage == nil || uploading) ? 0.4 : 1.0))
+                                .clipShape(Capsule())
+                            }
+                            .disabled(capturedImage == nil || uploading)
+                        } else {
+                            AccentPillButton(
+                                title: uploading ? "Developing..." : "Upload Relic",
+                                icon: "arrow.up.circle.fill",
+                                disabled: capturedImage == nil || uploading
+                            ) {
+                                captionFocused = false
+                                Task { await upload() }
+                            }
                         }
                     }
                     .padding(18)
@@ -406,7 +482,8 @@ struct CaptureView: View {
                     captionFocused = false
                 }
             }
-            .navigationTitle("Darkroom")
+            .animation(.easeInOut(duration: 0.35), value: isSpicy)
+            .navigationTitle(isSpicy ? "Red Room" : "Darkroom")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -419,7 +496,7 @@ struct CaptureView: View {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { captionFocused = false }
-                        .foregroundColor(ShmandelColors.accent)
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
@@ -429,6 +506,7 @@ struct CaptureView: View {
             }
             .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
             .onAppear {
+                syncLockedSpicyIfNeeded()
                 guard !didAutoOpen, capturedImage == nil, let initialSource else { return }
                 didAutoOpen = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -438,6 +516,9 @@ struct CaptureView: View {
                         showPhotoPicker = true
                     }
                 }
+            }
+            .onChange(of: store.relics) { _ in
+                syncLockedSpicyIfNeeded()
             }
             .onChange(of: selectedPhotoItem) { newItem in
                 guard let newItem else { return }
@@ -455,6 +536,19 @@ struct CaptureView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .overlay {
+            if isSpicy && scenePhase != .active {
+                RedRoomPrivacyVeil()
+            }
+        }
+    }
+
+    private func syncLockedSpicyIfNeeded() {
+        if effectiveLockedSpicy && !isSpicy {
+            isSpicy = true
+            attachLocation = false
+            onSpicyChanged(true)
+        }
     }
 
     private func upload() async {
@@ -475,7 +569,8 @@ struct CaptureView: View {
 
         var lat: Double? = nil
         var lng: Double? = nil
-        if attachLocation, let coord = try? await store.location.requestOneShotLocation(timeoutSeconds: 2.0) {
+        if !isSpicy && attachLocation,
+           let coord = try? await store.location.requestOneShotLocation(timeoutSeconds: 2.0) {
             lat = coord.latitude
             lng = coord.longitude
         }
@@ -487,12 +582,73 @@ struct CaptureView: View {
                 caption: caption,
                 lat: lat,
                 lng: lng,
-                jpegData: jpeg
+                jpegData: jpeg,
+                isSpicy: isSpicy
             )
             await store.syncAll()
             onDone()
         } catch {
             errorText = error.localizedDescription
+        }
+    }
+}
+
+private struct CaptureAdaptiveCard<Content: View>: View {
+    let isSpicy: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if isSpicy {
+            RedRoomGlassCard(vineIntensity: 0.85, animated: true, content: content)
+        } else {
+            LiquidGlassCard(content: content)
+        }
+    }
+}
+
+private struct RedRoomToggleCard: View {
+    @Binding var isSpicy: Bool
+    let lockedSpicy: Bool
+    let disabled: Bool
+
+    var body: some View {
+        CaptureAdaptiveCard(isSpicy: isSpicy) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Image(systemName: isSpicy ? "flame.fill" : "flame")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Red Room")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(isSpicy ? ShmandelColors.spicyOnAccent : ShmandelColors.onBackground)
+                        Text("Blurred preview · Hold to reveal · No map pin")
+                            .font(.system(size: 12))
+                            .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    }
+
+                    Spacer()
+
+                    Toggle("", isOn: $isSpicy)
+                        .labelsHidden()
+                        .tint(ShmandelColors.spicyAccent)
+                        .disabled(lockedSpicy || disabled)
+                }
+
+                if lockedSpicy {
+                    Text("RED ROOM · MATCHING PARTNER")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(1.0)
+                        .foregroundColor(ShmandelColors.spicyAccentGlow)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(ShmandelColors.spicySurfaceElevated.opacity(0.9))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(ShmandelColors.spicyOutline, lineWidth: 0.8))
+                }
+            }
+            .padding(16)
         }
     }
 }

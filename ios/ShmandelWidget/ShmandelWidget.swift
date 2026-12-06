@@ -216,6 +216,56 @@ struct ShmandelAppIntentProvider: AppIntentTimelineProvider {
 
 // MARK: - Shared Design Primitives
 
+struct RedRoomCanvasBackground: View {
+    var body: some View {
+        ZStack {
+            GeometryReader { geo in
+                Image("widget_redroom_bg")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .opacity(0.48)
+            }
+            LinearGradient(
+                colors: [
+                    Color(hex: 0x090205).opacity(0.76),
+                    ShmandelColors.spicySurface.opacity(0.80),
+                    ShmandelColors.spicySurfaceElevated.opacity(0.72)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RadialGradient(
+                colors: [ShmandelColors.spicyAccent.opacity(0.32), .clear],
+                center: .topTrailing,
+                startRadius: 6,
+                endRadius: 215
+            )
+            RadialGradient(
+                colors: [ShmandelColors.spicyAccentDeep.opacity(0.38), .clear],
+                center: .bottomLeading,
+                startRadius: 8,
+                endRadius: 195
+            )
+            RedRoomVinesOverlay(intensity: 0.75, animated: false)
+            ContainerRelativeShape()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            ShmandelColors.spicyAccent.opacity(0.58),
+                            ShmandelColors.spicyAccentGlow.opacity(0.24),
+                            Color.white.opacity(0.06)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
+        }
+    }
+}
+
 struct DarkroomCanvasBackground: View {
     var body: some View {
         ZStack {
@@ -262,33 +312,39 @@ struct FilmStatusPill: View {
     var icon: String? = nil
     var liveDot: Bool = false
     var highlighted: Bool = false
+    var redRoom: Bool = false
 
     var body: some View {
+        let activeBg = redRoom ? ShmandelColors.spicyAccent : ShmandelColors.accent
+        let idleBg = redRoom ? ShmandelColors.spicySurfaceElevated.opacity(0.92) : ShmandelColors.surfaceVariant.opacity(0.88)
+        let activeFg = redRoom ? ShmandelColors.spicyOnAccent : ShmandelColors.onAccent
+        let idleFg = redRoom ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent
+
         HStack(spacing: 4.5) {
             if liveDot {
                 Circle()
-                    .fill(highlighted ? ShmandelColors.onAccent : ShmandelColors.accent)
+                    .fill(highlighted ? activeFg : idleFg)
                     .frame(width: 5, height: 5)
             } else if let icon {
                 Image(systemName: icon)
                     .font(.system(size: 8.5, weight: .bold))
-                    .foregroundColor(highlighted ? ShmandelColors.onAccent : ShmandelColors.accent)
+                    .foregroundColor(highlighted ? activeFg : idleFg)
             }
             Text(text.uppercased())
                 .font(.system(size: 9, weight: .bold))
                 .tracking(0.8)
-                .foregroundColor(highlighted ? ShmandelColors.onAccent : ShmandelColors.accent)
+                .foregroundColor(highlighted ? activeFg : idleFg)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)
         .background(
             Capsule()
-                .fill(highlighted ? ShmandelColors.accent : ShmandelColors.surfaceVariant.opacity(0.88))
+                .fill(highlighted ? activeBg : idleBg)
                 .overlay(
                     Capsule()
                         .stroke(
                             LinearGradient(
-                                colors: [ShmandelColors.accent.opacity(0.55), Color.white.opacity(0.14)],
+                                colors: [idleFg.opacity(0.55), Color.white.opacity(0.14)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
@@ -317,8 +373,13 @@ struct WidgetCtaPill: View {
     let text: String
     var icon: String? = nil
     let compact: Bool
+    var redRoom: Bool = false
 
     var body: some View {
+        let fg = redRoom ? ShmandelColors.spicyOnAccent : ShmandelColors.onAccent
+        let topColor = redRoom ? ShmandelColors.spicyAccent : ShmandelColors.accent
+        let bottomColor = redRoom ? ShmandelColors.spicyAccentDeep : Color(hex: 0xCFA055)
+
         HStack(spacing: 5) {
             if let icon {
                 Image(systemName: icon)
@@ -328,19 +389,19 @@ struct WidgetCtaPill: View {
                 .font(.system(size: compact ? 10.5 : 12, weight: .bold))
                 .lineLimit(1)
         }
-        .foregroundColor(ShmandelColors.onAccent)
+        .foregroundColor(fg)
         .frame(maxWidth: .infinity)
         .padding(.vertical, compact ? 6.5 : 8)
         .background(
             Capsule()
                 .fill(
                     LinearGradient(
-                        colors: [ShmandelColors.accent, Color(hex: 0xCFA055)],
+                        colors: [topColor, bottomColor],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-                .shadow(color: ShmandelColors.accent.opacity(0.28), radius: 5, x: 0, y: 2)
+                .shadow(color: topColor.opacity(0.32), radius: 5, x: 0, y: 2)
         )
     }
 }
@@ -406,12 +467,17 @@ struct PolaroidPrintCard: View {
     var tilt: Double = 0
     var chinHeight: CGFloat = 15
     var cornerRadius: CGFloat = 8
+    var isSpicy: Bool = false
 
-    private let paperGradient = LinearGradient(
-        colors: [Color(hex: 0xFAF3EA), Color(hex: 0xEFE3D3)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    private var paperGradient: LinearGradient {
+        LinearGradient(
+            colors: isSpicy
+                ? [ShmandelColors.spicySurfaceElevated, ShmandelColors.spicySurface]
+                : [Color(hex: 0xFAF3EA), Color(hex: 0xEFE3D3)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -421,12 +487,33 @@ struct PolaroidPrintCard: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
+                            .blur(radius: isSpicy ? 5 : 0)
                     } else {
                         ZStack {
-                            ShmandelColors.surfaceVariant
-                            Image(systemName: "photo.on.rectangle.angled")
+                            isSpicy ? ShmandelColors.spicySurface : ShmandelColors.surfaceVariant
+                            Image(systemName: isSpicy ? "flame.fill" : "photo.on.rectangle.angled")
                                 .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(ShmandelColors.onSurfaceMuted.opacity(0.7))
+                                .foregroundColor(
+                                    isSpicy
+                                        ? ShmandelColors.spicyAccentGlow.opacity(0.7)
+                                        : ShmandelColors.onSurfaceMuted.opacity(0.7)
+                                )
+                        }
+                    }
+                }
+                .overlay {
+                    if isSpicy {
+                        ZStack {
+                            Color(hex: 0x120308).opacity(0.55)
+                            VStack(spacing: 2) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(ShmandelColors.spicyAccentGlow)
+                                Text("RED ROOM")
+                                    .font(.system(size: 7.5, weight: .black))
+                                    .tracking(0.8)
+                                    .foregroundColor(ShmandelColors.spicyOnAccent)
+                            }
                         }
                     }
                 }
@@ -434,13 +521,22 @@ struct PolaroidPrintCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: max(3, cornerRadius - 4), style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: max(3, cornerRadius - 4), style: .continuous)
-                        .stroke(Color.black.opacity(0.12), lineWidth: 0.5)
+                        .stroke(
+                            isSpicy ? ShmandelColors.spicyOutline.opacity(0.7) : Color.black.opacity(0.12),
+                            lineWidth: 0.5
+                        )
                 )
                 .padding(.top, 4.5)
                 .padding(.horizontal, 4.5)
 
             HStack(spacing: 4) {
-                if let caption, !caption.isEmpty {
+                if isSpicy {
+                    Text("Velvet Relic")
+                        .font(.system(size: 8.5, weight: .medium, design: .serif))
+                        .italic()
+                        .foregroundColor(ShmandelColors.spicyAccentGlow)
+                        .lineLimit(1)
+                } else if let caption, !caption.isEmpty {
                     Text(caption)
                         .font(.system(size: 9, weight: .medium, design: .serif))
                         .italic()
@@ -451,7 +547,7 @@ struct PolaroidPrintCard: View {
                 if let dateStamp, !dateStamp.isEmpty {
                     Text(dateStamp)
                         .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(hex: 0xB86A28))
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow.opacity(0.85) : Color(hex: 0xB86A28))
                 }
             }
             .padding(.horizontal, 6)
@@ -461,7 +557,10 @@ struct PolaroidPrintCard: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(Color.white.opacity(0.55), lineWidth: 0.6)
+                .stroke(
+                    isSpicy ? ShmandelColors.spicyAccent.opacity(0.55) : Color.white.opacity(0.55),
+                    lineWidth: 0.6
+                )
         )
         .shadow(color: Color.black.opacity(0.45), radius: 7, x: 0, y: 3)
         .rotationEffect(.degrees(tilt))
@@ -472,15 +571,21 @@ struct ViewfinderCard: View {
     let icon: String
     let label: String
     var dashed: Bool = false
+    var redRoom: Bool = false
 
     var body: some View {
+        let tint = redRoom ? ShmandelColors.spicyAccent : ShmandelColors.accent
+        let fill = redRoom
+            ? ShmandelColors.spicySurfaceElevated.opacity(dashed ? 0.55 : 0.80)
+            : ShmandelColors.surfaceVariant.opacity(dashed ? 0.35 : 0.72)
+
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(ShmandelColors.surfaceVariant.opacity(dashed ? 0.35 : 0.72))
+                .fill(fill)
 
             if dashed {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(ShmandelColors.accent.opacity(0.48), style: StrokeStyle(lineWidth: 1.1, dash: [5, 4]))
+                    .strokeBorder(tint.opacity(0.58), style: StrokeStyle(lineWidth: 1.1, dash: [5, 4]))
             } else {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(Color.white.opacity(0.14), lineWidth: 0.75)
@@ -489,27 +594,27 @@ struct ViewfinderCard: View {
             VStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(dashed ? ShmandelColors.onBackground : ShmandelColors.accent)
+                    .foregroundColor(redRoom ? ShmandelColors.spicyAccentGlow : (dashed ? ShmandelColors.onBackground : ShmandelColors.accent))
                 Text(label)
                     .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundColor(ShmandelColors.onSurfaceMuted)
+                    .foregroundColor(redRoom ? ShmandelColors.spicyOnAccent : ShmandelColors.onSurfaceMuted)
                     .lineLimit(1)
             }
             .padding(6)
         }
-        .overlay(alignment: .topLeading) { cornerMark(.topLeading).padding(7) }
-        .overlay(alignment: .topTrailing) { cornerMark(.topTrailing).padding(7) }
-        .overlay(alignment: .bottomLeading) { cornerMark(.bottomLeading).padding(7) }
-        .overlay(alignment: .bottomTrailing) { cornerMark(.bottomTrailing).padding(7) }
+        .overlay(alignment: .topLeading) { cornerMark(.topLeading, tint: tint).padding(7) }
+        .overlay(alignment: .topTrailing) { cornerMark(.topTrailing, tint: tint).padding(7) }
+        .overlay(alignment: .bottomLeading) { cornerMark(.bottomLeading, tint: tint).padding(7) }
+        .overlay(alignment: .bottomTrailing) { cornerMark(.bottomTrailing, tint: tint).padding(7) }
     }
 
-    private func cornerMark(_ alignment: Alignment) -> some View {
+    private func cornerMark(_ alignment: Alignment, tint: Color) -> some View {
         ZStack(alignment: alignment) {
             Rectangle()
-                .fill(ShmandelColors.accent.opacity(0.70))
+                .fill(tint.opacity(0.75))
                 .frame(width: 8, height: 1.3)
             Rectangle()
-                .fill(ShmandelColors.accent.opacity(0.70))
+                .fill(tint.opacity(0.75))
                 .frame(width: 1.3, height: 8)
         }
         .frame(width: 8, height: 8, alignment: alignment)
@@ -564,9 +669,13 @@ struct QuestProgressTrack: View {
 }
 
 extension View {
-    func widgetLiquidBackground() -> some View {
+    func widgetLiquidBackground(redRoom: Bool = false) -> some View {
         self.containerBackground(for: .widget) {
-            DarkroomCanvasBackground()
+            if redRoom {
+                RedRoomCanvasBackground()
+            } else {
+                DarkroomCanvasBackground()
+            }
         }
     }
 }
@@ -654,6 +763,17 @@ struct ShmandelWidgetView: View {
         }
     }
 
+    private var isRedRoom: Bool {
+        switch effectiveCard {
+        case .unexposedPending:
+            return entry.snapshot.pendingIsSpicy
+        case .photos:
+            return entry.selectedRelic?.isSpicy == true
+        default:
+            return false
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: family == .systemSmall ? 5 : 7) {
             if family != .systemSmall {
@@ -689,7 +809,7 @@ struct ShmandelWidgetView: View {
         }
         .padding(family == .systemSmall ? 11 : 13)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .widgetLiquidBackground()
+        .widgetLiquidBackground(redRoom: isRedRoom)
         .widgetURL(destinationURL)
     }
 }
@@ -801,16 +921,22 @@ private struct PulseUnexposedCard: View {
         let expiresAt = entry.snapshot.expiresAt
         let hasValidFuture = (expiresAt?.timeIntervalSinceNow ?? 0) > 0
         let relicId = entry.snapshot.relicId
+        let isSpicy = entry.snapshot.pendingIsSpicy
 
         VStack(alignment: .leading, spacing: compact ? 5 : 7) {
             HStack(spacing: 5) {
-                FilmStatusPill(text: "NEW · Darkroom", liveDot: true, highlighted: true)
+                FilmStatusPill(
+                    text: isSpicy ? "RED ROOM · NEW" : "NEW · Darkroom",
+                    liveDot: true,
+                    highlighted: true,
+                    redRoom: isSpicy
+                )
                 Spacer(minLength: 4)
                 if let expiresAt, hasValidFuture {
                     HStack(spacing: 3) {
                         Image(systemName: "timer")
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundColor(ShmandelColors.accent)
+                            .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
                         Text(expiresAt, style: .timer)
                             .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
@@ -821,38 +947,57 @@ private struct PulseUnexposedCard: View {
 
             if compact {
                 Spacer(minLength: 2)
-                Text("Partner snapped a moment")
+                Text(isSpicy ? "Velvet film waiting" : "Partner snapped a moment")
                     .font(.system(size: 13.5, weight: .bold))
-                    .foregroundColor(ShmandelColors.onBackground)
+                    .foregroundColor(isSpicy ? ShmandelColors.spicyOnAccent : ShmandelColors.onBackground)
                     .lineLimit(2)
-                Text("Expose your half to reveal.")
+                Text(isSpicy ? "Expose your half · 24h seal" : "Expose your half to reveal.")
                     .font(.system(size: 10.5))
                     .foregroundColor(ShmandelColors.onSurfaceMuted)
                     .lineLimit(1)
                 Spacer(minLength: 2)
-                WidgetCtaPill(text: "Expose Now", icon: "camera.fill", compact: true)
+                WidgetCtaPill(
+                    text: isSpicy ? "Enter Red Room" : "Expose Now",
+                    icon: isSpicy ? "flame.fill" : "camera.fill",
+                    compact: true,
+                    redRoom: isSpicy
+                )
             } else {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Partner snapped a moment")
+                        Text(isSpicy ? "Velvet film waiting" : "Partner snapped a moment")
                             .font(.system(size: 15.5, weight: .bold))
-                            .foregroundColor(ShmandelColors.onBackground)
+                            .foregroundColor(isSpicy ? ShmandelColors.spicyOnAccent : ShmandelColors.onBackground)
                             .lineLimit(2)
-                        Text("Snap with Camera or upload from Library to reveal both frames.")
-                            .font(.system(size: 11.5))
-                            .foregroundColor(ShmandelColors.onSurfaceMuted)
-                            .lineLimit(2)
+                        Text(
+                            isSpicy
+                                ? "Expose your half · 24h seal"
+                                : "Snap with Camera or upload from Library to reveal both frames."
+                        )
+                        .font(.system(size: 11.5))
+                        .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        .lineLimit(2)
                     }
                     Spacer(minLength: 4)
-                    ViewfinderCard(icon: "eye.slash.fill", label: "Sealed", dashed: true)
-                        .frame(width: 72, height: 60)
+                    ViewfinderCard(
+                        icon: isSpicy ? "flame.fill" : "eye.slash.fill",
+                        label: isSpicy ? "Red Room" : "Sealed",
+                        dashed: true,
+                        redRoom: isSpicy
+                    )
+                    .frame(width: 72, height: 60)
                 }
 
                 Spacer(minLength: 2)
 
                 HStack(spacing: 8) {
                     Link(destination: ShmandelWidgetURL.capture(relicId: relicId, source: "camera")) {
-                        WidgetCtaPill(text: "Camera", icon: "camera.fill", compact: false)
+                        WidgetCtaPill(
+                            text: isSpicy ? "Enter Red Room" : "Camera",
+                            icon: isSpicy ? "flame.fill" : "camera.fill",
+                            compact: false,
+                            redRoom: isSpicy
+                        )
                     }
                     Link(destination: ShmandelWidgetURL.capture(relicId: relicId, source: "library")) {
                         SecondaryGlassPill(text: "Library", icon: "photo.on.rectangle", compact: false)
@@ -871,6 +1016,7 @@ private struct PulsePhotosCard: View {
     var body: some View {
         let compact = family == .systemSmall
         let relic = entry.selectedRelic
+        let isSpicy = relic?.isSpicy == true
         let count = max(1, entry.relicCount)
         let idx = entry.relicIndex + 1
         let codexURL = ShmandelWidgetURL.codex(relicId: relic?.id ?? entry.snapshot.relicId)
@@ -878,15 +1024,18 @@ private struct PulsePhotosCard: View {
         VStack(alignment: .leading, spacing: compact ? 4 : 6) {
             HStack(spacing: 4) {
                 FilmStatusPill(
-                    text: unseen ? "NEW · Relic" : (entry.relicCount > 1 ? "Codex \(idx)/\(count)" : "Codex"),
-                    icon: unseen ? "sparkles" : "photo.on.rectangle",
-                    highlighted: unseen
+                    text: isSpicy
+                        ? (unseen ? "RED ROOM · NEW" : "RED ROOM")
+                        : (unseen ? "NEW · Relic" : (entry.relicCount > 1 ? "Codex \(idx)/\(count)" : "Codex")),
+                    icon: isSpicy ? "flame.fill" : (unseen ? "sparkles" : "photo.on.rectangle"),
+                    highlighted: unseen || isSpicy,
+                    redRoom: isSpicy
                 )
                 Spacer(minLength: 2)
                 if !compact, let stamp = relic?.dateLabel {
                     Text(stamp)
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(ShmandelColors.accent.opacity(0.9))
+                        .foregroundColor((isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent).opacity(0.9))
                 }
                 if unseen, let id = relic?.id {
                     GlassControlButton(
@@ -910,7 +1059,8 @@ private struct PulsePhotosCard: View {
                         image: entry.u2Image,
                         tilt: 4.5,
                         chinHeight: 10,
-                        cornerRadius: 7
+                        cornerRadius: 7,
+                        isSpicy: isSpicy
                     )
                     .padding(.leading, 20)
                     .padding(.top, 4)
@@ -920,14 +1070,21 @@ private struct PulsePhotosCard: View {
                         dateStamp: relic?.dateLabel,
                         tilt: -3.5,
                         chinHeight: 13,
-                        cornerRadius: 7
+                        cornerRadius: 7,
+                        isSpicy: isSpicy
                     )
                     .padding(.trailing, 18)
                     .padding(.bottom, 2)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                if let cap = relic?.caption, !cap.isEmpty {
+                if isSpicy {
+                    Text("Velvet Relic · Hold in app")
+                        .font(.system(size: 10, weight: .medium, design: .serif))
+                        .italic()
+                        .foregroundColor(ShmandelColors.spicyAccentGlow)
+                        .lineLimit(1)
+                } else if let cap = relic?.caption, !cap.isEmpty {
                     Text(cap)
                         .font(.system(size: 10, weight: .medium, design: .serif))
                         .italic()
@@ -940,18 +1097,20 @@ private struct PulsePhotosCard: View {
                         HStack(spacing: 8) {
                             PolaroidPrintCard(
                                 image: entry.u1Image,
-                                caption: family == .systemLarge ? relic?.u1Caption : nil,
+                                caption: (!isSpicy && family == .systemLarge) ? relic?.u1Caption : nil,
                                 dateStamp: family == .systemLarge ? relic?.dateLabel : nil,
                                 tilt: -1.8,
                                 chinHeight: family == .systemLarge ? 20 : 12,
-                                cornerRadius: 8
+                                cornerRadius: 8,
+                                isSpicy: isSpicy
                             )
                             PolaroidPrintCard(
                                 image: entry.u2Image,
-                                caption: family == .systemLarge ? relic?.u2Caption : nil,
+                                caption: (!isSpicy && family == .systemLarge) ? relic?.u2Caption : nil,
                                 tilt: 1.8,
                                 chinHeight: family == .systemLarge ? 20 : 12,
-                                cornerRadius: 8
+                                cornerRadius: 8,
+                                isSpicy: isSpicy
                             )
                         }
                         .padding(.horizontal, 2)
@@ -968,16 +1127,19 @@ private struct PulsePhotosCard: View {
                                     Text("Snap")
                                         .font(.system(size: 9, weight: .bold))
                                 }
-                                .foregroundColor(ShmandelColors.onAccent)
+                                .foregroundColor(isSpicy ? ShmandelColors.spicyOnAccent : ShmandelColors.onAccent)
                                 .frame(width: 50)
                                 .frame(maxHeight: .infinity)
-                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ShmandelColors.accent))
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(isSpicy ? ShmandelColors.spicyAccent : ShmandelColors.accent)
+                                )
                             }
                             Link(destination: ShmandelWidgetURL.capture(source: "library")) {
                                 VStack(spacing: 2) {
                                     Image(systemName: "photo.on.rectangle")
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(ShmandelColors.accent)
+                                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
                                     Text("Upload")
                                         .font(.system(size: 9, weight: .semibold))
                                         .foregroundColor(ShmandelColors.onBackground)
@@ -999,16 +1161,16 @@ private struct PulsePhotosCard: View {
                 .frame(maxHeight: .infinity)
 
                 HStack(spacing: 6) {
-                    Text(relic?.caption ?? "Shared Dual-Frame Relic")
+                    Text(isSpicy ? "Velvet Relic · Hold in app" : (relic?.caption ?? "Shared Dual-Frame Relic"))
                         .font(.system(size: 11, weight: .medium, design: .serif))
                         .italic()
-                        .foregroundColor(ShmandelColors.onBackground)
+                        .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.onBackground)
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     if entry.snapshot.waitingPartnerRelicCount > 0 {
                         Text("+\(entry.snapshot.waitingPartnerRelicCount) developing")
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundColor(ShmandelColors.accent)
+                            .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
                     }
                 }
             }
@@ -1319,20 +1481,21 @@ private struct PulseLargeBottomStrip: View {
             if !showingPhotosAtTop {
                 // Bottom Strip: Live Dual Polaroid Photos + Direct Upload Buttons
                 if let relic = entry.selectedRelic {
+                    let isSpicy = relic.isSpicy
                     HStack(spacing: 8) {
                         Link(destination: ShmandelWidgetURL.codex(relicId: relic.id)) {
                             HStack(spacing: 6) {
-                                PolaroidPrintCard(image: entry.u1Image, tilt: -1.5, chinHeight: 9, cornerRadius: 6)
-                                PolaroidPrintCard(image: entry.u2Image, tilt: 1.5, chinHeight: 9, cornerRadius: 6)
+                                PolaroidPrintCard(image: entry.u1Image, tilt: -1.5, chinHeight: 9, cornerRadius: 6, isSpicy: isSpicy)
+                                PolaroidPrintCard(image: entry.u2Image, tilt: 1.5, chinHeight: 9, cornerRadius: 6, isSpicy: isSpicy)
                             }
                             .frame(width: 126, height: 80)
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 4) {
-                                Text(snap.hasUnseenRelic ? "NEW RELIC" : "LATEST RELIC")
+                                Text(isSpicy ? "RED ROOM" : (snap.hasUnseenRelic ? "NEW RELIC" : "LATEST RELIC"))
                                     .font(.system(size: 9, weight: .bold))
-                                    .foregroundColor(ShmandelColors.accent)
+                                    .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.accent)
                                 Spacer()
                                 if entry.relicCount > 1 {
                                     GlassControlButton(systemName: "chevron.left", intent: CycleRelicIntent(step: -1, target: "pulse"), size: 19)
@@ -1340,10 +1503,10 @@ private struct PulseLargeBottomStrip: View {
                                 }
                             }
 
-                            Text(relic.caption ?? "Dual-Frame Memory")
+                            Text(isSpicy ? "Velvet Relic · Hold in app" : (relic.caption ?? "Dual-Frame Memory"))
                                 .font(.system(size: 11.5, weight: .medium, design: .serif))
                                 .italic()
-                                .foregroundColor(ShmandelColors.onBackground)
+                                .foregroundColor(isSpicy ? ShmandelColors.spicyAccentGlow : ShmandelColors.onBackground)
                                 .lineLimit(2)
 
                             HStack(spacing: 6) {

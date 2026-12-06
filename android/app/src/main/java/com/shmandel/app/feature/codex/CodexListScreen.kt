@@ -25,17 +25,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.theme.LiquidGlass
+import com.shmandel.app.core.theme.RedRoomGlassCard
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
 import com.shmandel.app.core.theme.liquidClickable
@@ -64,7 +73,13 @@ fun CodexListScreen(
     onSelectRelic: (RelicEntity) -> Unit,
 ) {
     val developing = relics.filter { it.status == "DEVELOPING" }
-    val crystallized = relics.filter { it.status == "CRYSTALLIZED" }
+    val allCrystallized = relics.filter { it.status == "CRYSTALLIZED" }
+    var filterMode by remember { mutableStateOf("all") }
+    val crystallized = when (filterMode) {
+        "moments" -> allCrystallized.filter { !it.isSpicy }
+        "spicy" -> allCrystallized.filter { it.isSpicy }
+        else -> allCrystallized
+    }
 
     PullToRefreshBox(
         isRefreshing = syncing,
@@ -287,12 +302,41 @@ fun CodexListScreen(
             }
 
             item {
-                Text(
-                    text = "CRYSTALLIZED (${crystallized.size})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ShmandelColors.OnSurfaceMuted,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "CRYSTALLIZED (${crystallized.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ShmandelColors.OnSurfaceMuted,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CodexFilterPill(
+                            label = "All",
+                            selected = filterMode == "all",
+                            spicy = false,
+                            onClick = { filterMode = "all" },
+                        )
+                        CodexFilterPill(
+                            label = "Moments",
+                            selected = filterMode == "moments",
+                            spicy = false,
+                            onClick = { filterMode = "moments" },
+                        )
+                        CodexFilterPill(
+                            label = "Red Room",
+                            selected = filterMode == "spicy",
+                            spicy = true,
+                            onClick = { filterMode = "spicy" },
+                        )
+                    }
+                }
             }
 
             if (crystallized.isEmpty()) {
@@ -309,12 +353,20 @@ fun CodexListScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "No crystallized relics yet",
+                                text = when (filterMode) {
+                                    "spicy" -> "No Red Room relics yet"
+                                    "moments" -> "No standard moments yet"
+                                    else -> "No crystallized relics yet"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ShmandelColors.OnBackground,
                             )
                             Text(
-                                text = "Snap a moment and wait for your partner's frame to expose both.",
+                                text = if (filterMode == "spicy") {
+                                    "Toggle Red Room in capture to seal a velvet roll."
+                                } else {
+                                    "Snap a moment and wait for your partner's frame to expose both."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ShmandelColors.OnSurfaceMuted,
                             )
@@ -323,13 +375,170 @@ fun CodexListScreen(
                 }
             } else {
                 items(crystallized, key = { it.id }) { relic ->
-                    LiquidRelicCard(
-                        relic = relic,
-                        mediaUrl = mediaUrl,
-                        onClick = { onSelectRelic(relic) },
-                    )
+                    if (relic.isSpicy) {
+                        RedRoomRelicCard(
+                            relic = relic,
+                            mediaUrl = mediaUrl,
+                            onClick = { onSelectRelic(relic) },
+                        )
+                    } else {
+                        LiquidRelicCard(
+                            relic = relic,
+                            mediaUrl = mediaUrl,
+                            onClick = { onSelectRelic(relic) },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CodexFilterPill(
+    label: String,
+    selected: Boolean,
+    spicy: Boolean,
+    onClick: () -> Unit,
+) {
+    val bgColor = when {
+        selected && spicy -> ShmandelColors.SpicyAccent
+        selected -> ShmandelColors.Accent
+        spicy -> ShmandelColors.SpicySurface.copy(alpha = 0.7f)
+        else -> ShmandelColors.Surface.copy(alpha = 0.55f)
+    }
+    val borderColor = when {
+        selected && spicy -> ShmandelColors.SpicyAccentGlow.copy(alpha = 0.7f)
+        selected -> ShmandelColors.Accent
+        spicy -> ShmandelColors.SpicyOutline
+        else -> Color.White.copy(alpha = 0.14f)
+    }
+    val textColor = when {
+        selected && spicy -> ShmandelColors.SpicyOnAccent
+        selected -> ShmandelColors.OnAccent
+        spicy -> ShmandelColors.SpicyAccentGlow
+        else -> ShmandelColors.OnSurfaceMuted
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bgColor)
+            .border(BorderStroke(1.dp, borderColor), RoundedCornerShape(999.dp))
+            .liquidClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor,
+        )
+    }
+}
+
+@Composable
+private fun RedRoomRelicCard(
+    relic: RelicEntity,
+    mediaUrl: (String?) -> String?,
+    onClick: () -> Unit,
+) {
+    RedRoomGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidClickable(onClick = onClick),
+        shape = RoundedCornerShape(26.dp),
+        tintAlpha = 0.78f,
+        highlighted = true,
+        vineIntensity = 0.9f,
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AsyncImage(
+                        model = mediaUrl(relic.u1BlurThumb),
+                        contentDescription = "Red Room Frame 1",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.80f)
+                            .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 8.dp, bottomEnd = 8.dp))
+                            .background(ShmandelColors.SpicySurfaceElevated)
+                            .blur(12.dp),
+                    )
+                    AsyncImage(
+                        model = mediaUrl(relic.u2BlurThumb),
+                        contentDescription = "Red Room Frame 2",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.80f)
+                            .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 18.dp, bottomEnd = 18.dp))
+                            .background(ShmandelColors.SpicySurfaceElevated)
+                            .blur(12.dp),
+                    )
+                }
+
+                // Dark frosted crimson veil over blurred frames
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    ShmandelColors.SpicySurface.copy(alpha = 0.56f),
+                                    ShmandelColors.Background.copy(alpha = 0.64f),
+                                    ShmandelColors.SpicySurface.copy(alpha = 0.56f),
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(ShmandelColors.SpicyAccentDeep.copy(alpha = 0.90f))
+                                .border(1.dp, ShmandelColors.SpicyAccent.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "RED ROOM",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = ShmandelColors.SpicyOnAccent,
+                            )
+                        }
+                        Text(
+                            text = "Hold inside to reveal",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ShmandelColors.SpicyOnAccent.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Velvet Relic · Hold inside to reveal",
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = FontStyle.Italic,
+                color = ShmandelColors.SpicyAccentGlow.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
         }
     }
 }

@@ -135,7 +135,7 @@ fun CodexMapScreen(
     val currentSpots by rememberUpdatedState(spots)
 
     val initialCenter = remember(relics, spots) {
-        val firstRelic = relics.firstOrNull { it.lat != null && it.lng != null }
+        val firstRelic = relics.firstOrNull { !it.isSpicy && it.lat != null && it.lng != null }
         val firstSpot = spots.firstOrNull()
         when {
             firstRelic != null -> LatLng(firstRelic.lat!!, firstRelic.lng!!)
@@ -198,7 +198,7 @@ fun CodexMapScreen(
             }
         }
         val relicFeatures = relics
-            .filter { it.lat != null && it.lng != null && it.status == "CRYSTALLIZED" }
+            .filter { !it.isSpicy && it.lat != null && it.lng != null && it.status == "CRYSTALLIZED" }
             .map { relic ->
                 Feature.fromGeometry(Point.fromLngLat(relic.lng!!, relic.lat!!)).apply {
                     addStringProperty("id", relic.id)
@@ -294,7 +294,7 @@ fun CodexMapScreen(
         runSearch(shared)
     }
 
-    val litRelicCount = relics.count { it.status == "CRYSTALLIZED" && it.lat != null }
+    val litRelicCount = relics.count { !it.isSpicy && it.status == "CRYSTALLIZED" && it.lat != null }
 
     Box(
         modifier = Modifier

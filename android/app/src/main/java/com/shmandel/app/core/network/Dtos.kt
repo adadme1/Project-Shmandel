@@ -65,6 +65,9 @@ data class RelicDto(
     @SerializedName("expires_at") val expiresAt: String? = null,
     @SerializedName("crystallized_at") val crystallizedAt: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("is_spicy") val isSpicy: Boolean = false,
+    @SerializedName("u1_blur_thumb") val u1BlurThumb: String? = null,
+    @SerializedName("u2_blur_thumb") val u2BlurThumb: String? = null,
 )
 
 data class RelicsResponse(
@@ -110,6 +113,9 @@ fun RelicDto.toEntity(currentUserId: String?): RelicEntity {
         mySubmitted = mySubmitted,
         expiresAtEpochMs = parseIsoEpochMs(expiresAt) ?: (System.currentTimeMillis() + 86_400_000L),
         crystallizedAtEpochMs = parseIsoEpochMs(crystallizedAt),
+        isSpicy = isSpicy,
+        u1BlurThumb = u1BlurThumb,
+        u2BlurThumb = u2BlurThumb,
     )
 }
 

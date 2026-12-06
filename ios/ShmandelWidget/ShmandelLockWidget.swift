@@ -108,9 +108,9 @@ private struct LockRectangularView: View {
             switch snap.state {
             case .unexposedPending:
                 HStack(spacing: 4) {
-                    Image(systemName: "camera.aperture")
+                    Image(systemName: snap.pendingIsSpicy ? "flame.fill" : "camera.aperture")
                         .font(.system(size: 10, weight: .bold))
-                    Text("DARKROOM")
+                    Text(snap.pendingIsSpicy ? "RED ROOM" : "DARKROOM")
                         .font(.system(size: 10, weight: .bold))
                     Spacer()
                     if let exp = snap.expiresAt, exp.timeIntervalSinceNow > 0 {
@@ -119,23 +119,24 @@ private struct LockRectangularView: View {
                             .monospacedDigit()
                     }
                 }
-                Text("Partner snapped a moment")
+                Text(snap.pendingIsSpicy ? "Velvet film waiting" : "Partner snapped a moment")
                     .font(.system(size: 12.5, weight: .bold))
                     .lineLimit(1)
-                Text("Tap to expose your half")
+                Text(snap.pendingIsSpicy ? "Expose your half · 24h seal" : "Tap to expose your half")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
 
             case .unseenRelic:
                 let stamp = entry.selectedRelic?.dateLabel ?? "NEW"
+                let isSpicy = entry.selectedRelic?.isSpicy == true
                 HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
+                    Image(systemName: isSpicy ? "flame.fill" : "sparkles")
                         .font(.system(size: 10, weight: .bold))
-                    Text("NEW RELIC · \(stamp)")
+                    Text(isSpicy ? "RED ROOM · \(stamp)" : "NEW RELIC · \(stamp)")
                         .font(.system(size: 10, weight: .bold))
                 }
-                Text(entry.selectedRelic?.caption ?? snap.caption ?? "Dual-Frame Relic developed")
+                Text(isSpicy ? "Velvet Relic · Hold inside app to reveal" : (entry.selectedRelic?.caption ?? snap.caption ?? "Dual-Frame Relic developed"))
                     .font(.system(size: 12.5, weight: .bold))
                     .lineLimit(2)
 
@@ -173,13 +174,14 @@ private struct LockRectangularView: View {
 
             case .latestRelic:
                 let stamp = entry.selectedRelic?.dateLabel ?? "RELIC"
+                let isSpicy = entry.selectedRelic?.isSpicy == true
                 HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
+                    Image(systemName: isSpicy ? "flame.fill" : "sparkles")
                         .font(.system(size: 10, weight: .bold))
-                    Text("CODEX · \(stamp)")
+                    Text(isSpicy ? "RED ROOM · \(stamp)" : "CODEX · \(stamp)")
                         .font(.system(size: 10, weight: .bold))
                 }
-                Text(entry.selectedRelic?.caption ?? snap.caption ?? "Dual-Frame Relic")
+                Text(isSpicy ? "Velvet Relic · Hold inside app to reveal" : (entry.selectedRelic?.caption ?? snap.caption ?? "Dual-Frame Relic"))
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(2)
 
@@ -206,9 +208,16 @@ private struct LockInlineView: View {
         let snap = entry.snapshot
         switch snap.state {
         case .unexposedPending:
-            Label("Expose Darkroom", systemImage: "camera.aperture")
+            Label(
+                snap.pendingIsSpicy ? "Red Room Waiting" : "Expose Darkroom",
+                systemImage: snap.pendingIsSpicy ? "flame.fill" : "camera.aperture"
+            )
         case .unseenRelic:
-            Label("New Relic Ready", systemImage: "sparkles")
+            if entry.selectedRelic?.isSpicy == true {
+                Label("Red Room Ready", systemImage: "flame.fill")
+            } else {
+                Label("New Relic Ready", systemImage: "sparkles")
+            }
         case .unseenQuest, .questActive:
             let step = min(snap.questCurrentStep + 1, max(1, snap.questTotalSteps))
             Label("Quest \(step)/\(max(1, snap.questTotalSteps))", systemImage: "location.north.fill")
@@ -217,7 +226,11 @@ private struct LockInlineView: View {
         case .unseenDraft, .draftActive:
             Label("Forge Draft Open", systemImage: "flame.fill")
         case .latestRelic:
-            Label("Relics: \(snap.totalRelicCount)", systemImage: "sparkles")
+            if entry.selectedRelic?.isSpicy == true {
+                Label("Red Room · \(snap.totalRelicCount)", systemImage: "flame.fill")
+            } else {
+                Label("Relics: \(snap.totalRelicCount)", systemImage: "sparkles")
+            }
         case .empty:
             Label("Shmandel", systemImage: "camera.aperture")
         }

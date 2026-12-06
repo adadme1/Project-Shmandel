@@ -101,11 +101,15 @@ struct ShmandelApp: App {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background {
+                RedRoomHaptics.shared.stopHoldHeartbeat()
                 ShmandelAppDelegate.scheduleAppRefresh()
             } else if phase == .active {
+                NotificationManager.shared.cancelSpicyBursts()
                 Task {
                     await store.syncSilently()
                 }
+            } else {
+                RedRoomHaptics.shared.stopHoldHeartbeat()
             }
         }
     }
@@ -120,13 +124,32 @@ struct RootView: View {
     @State private var captureRelicId: String?
     @State private var captureQuestId: String?
     @State private var captureSource: String?
+    @State private var captureLockedSpicy = false
+    @State private var captureIsSpicy = false
     @State private var selectedRelic: RelicDTO?
     @State private var preselectedSpotId: String?
     @State private var showSettings = false
 
+    private var hasPendingSpicy: Bool {
+        store.relics.contains {
+            $0.status == "DEVELOPING"
+            && $0.isPartnerSubmitted(currentUserId: store.me?.id)
+            && !$0.mySubmitted(currentUserId: store.me?.id)
+            && $0.spicy
+        }
+    }
+
+    private var shouldShowPrivacyVeil: Bool {
+        scenePhase != .active && (selectedRelic?.spicy == true || (showCapture && captureIsSpicy))
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
-            LiquidBackdrop()
+            if hasPendingSpicy {
+                RedRoomBackdrop()
+            } else {
+                LiquidBackdrop()
+            }
 
             Group {
                 switch activeTab {
@@ -137,12 +160,17 @@ struct RootView: View {
                             captureRelicId = nil
                             captureQuestId = nil
                             captureSource = nil
+                            captureLockedSpicy = false
+                            captureIsSpicy = false
                             showCapture = true
                         },
                         onRespondCapture: { relicId in
+                            let isSpicy = store.relics.first(where: { $0.id == relicId })?.spicy ?? false
                             captureRelicId = relicId
                             captureQuestId = nil
                             captureSource = nil
+                            captureLockedSpicy = isSpicy
+                            captureIsSpicy = isSpicy
                             showCapture = true
                         },
                         onSelectRelic: { selectedRelic = $0 },
@@ -156,6 +184,8 @@ struct RootView: View {
                             captureRelicId = nil
                             captureQuestId = qId
                             captureSource = nil
+                            captureLockedSpicy = false
+                            captureIsSpicy = false
                             showCapture = true
                         }
                     )
@@ -175,7 +205,12 @@ struct RootView: View {
             LiquidGlassDock(activeTab: $activeTab)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 10)
+
+            if shouldShowPrivacyVeil {
+                RedRoomPrivacyVeil()
+            }
         }
+        .animation(.easeInOut(duration: 0.4), value: hasPendingSpicy)
         .task {
             await NotificationManager.shared.requestAuthorizationIfNeeded()
             await store.syncAll()
@@ -197,6 +232,8 @@ struct RootView: View {
                 relicId: captureRelicId,
                 questId: captureQuestId,
                 initialSource: captureSource,
+                lockedSpicy: captureLockedSpicy,
+                onSpicyChanged: { captureIsSpicy = $0 },
                 onDone: { showCapture = false },
                 onCancel: { showCapture = false }
             )
@@ -225,10 +262,16 @@ struct RootView: View {
             let relicId = comps?.queryItems?.first(where: { $0.name == "relic_id" })?.value
             let questId = comps?.queryItems?.first(where: { $0.name == "quest_id" })?.value
             let source = comps?.queryItems?.first(where: { $0.name == "source" })?.value
+            let resolvedRelicId = (relicId?.isEmpty == false) ? relicId : nil
+            let isSpicy = resolvedRelicId.flatMap { id in
+                store.relics.first(where: { $0.id == id })?.spicy
+            } ?? false
             activeTab = .codex
-            captureRelicId = (relicId?.isEmpty == false) ? relicId : nil
+            captureRelicId = resolvedRelicId
             captureQuestId = (questId?.isEmpty == false) ? questId : nil
             captureSource = (source?.isEmpty == false) ? source : nil
+            captureLockedSpicy = isSpicy
+            captureIsSpicy = isSpicy
             showCapture = true
         case "forge":
             activeTab = .forge

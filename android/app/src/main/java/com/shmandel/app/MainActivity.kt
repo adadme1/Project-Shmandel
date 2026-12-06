@@ -5,12 +5,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.shmandel.app.core.db.RelicEntity
 import com.shmandel.app.core.theme.LiquidBackdrop
 import com.shmandel.app.core.theme.LiquidGlass
+import com.shmandel.app.core.theme.RedRoomBackdrop
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
 import com.shmandel.app.core.theme.ShmandelTheme
@@ -237,8 +240,39 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val hasIncomingSpicy = relics.any {
+                    it.status == "DEVELOPING" && it.partnerSubmitted && !it.mySubmitted && it.isSpicy
+                }
+                val captureLockedSpicy = deepLinkCaptureRelicId?.let { id ->
+                    relics.firstOrNull { it.id == id }?.isSpicy
+                } == true
+                var captureIsSpicy by remember(deepLinkCaptureRelicId, showCapture) {
+                    mutableStateOf(captureLockedSpicy)
+                }
+                LaunchedEffect(captureLockedSpicy) {
+                    if (captureLockedSpicy) captureIsSpicy = true
+                }
+                val requireSecureWindow = selectedRelic?.isSpicy == true ||
+                    (showCapture && (captureIsSpicy || captureLockedSpicy))
+                DisposableEffect(requireSecureWindow) {
+                    if (requireSecureWindow) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                    onDispose {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+
                 Box(modifier = Modifier.fillMaxSize()) {
-                    LiquidBackdrop()
+                    Crossfade(targetState = hasIncomingSpicy, animationSpec = tween(420), label = "ambientBackdrop") { spicy ->
+                        if (spicy) {
+                            RedRoomBackdrop()
+                        } else {
+                            LiquidBackdrop()
+                        }
+                    }
 
                     if (showCapture) {
                         Box(
@@ -252,6 +286,8 @@ class MainActivity : ComponentActivity() {
                                 relicId = deepLinkCaptureRelicId,
                                 questId = captureQuestId,
                                 initialSource = captureSource,
+                                lockedSpicy = captureLockedSpicy,
+                                onSpicyChanged = { captureIsSpicy = it },
                                 onDone = {
                                     showCapture = false
                                     deepLinkCaptureRelicId = null

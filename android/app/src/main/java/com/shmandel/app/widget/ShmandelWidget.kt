@@ -81,14 +81,21 @@ class ShmandelWidget : GlanceAppWidget() {
         }
 
         // Load at most 2 downsampled thumbnails (400x400 INEXACT) from CRYSTALLIZED relics only.
-        val u1Bitmap = selectedRelic?.u1Thumb?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
-        val u2Bitmap = selectedRelic?.u2Thumb?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
+        // For spicy relics, load ONLY blurred thumbnails (never clear thumbs).
+        val u1Bitmap = selectedRelic?.let {
+            if (it.isSpicy) it.u1BlurThumb else it.u1Thumb
+        }?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
+        val u2Bitmap = selectedRelic?.let {
+            if (it.isSpicy) it.u2BlurThumb else it.u2Thumb
+        }?.let { ShmandelWidgetState.loadWidgetBitmap(app, it) }
 
         provideContent {
             val size = LocalSize.current
             val isSmall = size.width < 210.dp && size.height < 200.dp
             val isLarge = size.height >= 210.dp
             val card = resolveEffectiveCard(context, snapshot, selectedRelic)
+            val isSpicyCard = (card is PulseCard.UnexposedPending && snapshot.pendingUnexposed?.isSpicy == true) ||
+                (card is PulseCard.Photos && selectedRelic?.isSpicy == true)
 
             val rootIntent = when (card) {
                 is PulseCard.AuthNeeded -> openCodexIntent(context)
@@ -105,12 +112,14 @@ class ShmandelWidget : GlanceAppWidget() {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(ImageProvider(R.drawable.widget_liquid_bg))
+                    .background(
+                        ImageProvider(if (isSpicyCard) R.drawable.widget_redroom_bg else R.drawable.widget_liquid_bg)
+                    )
                     .clickable(actionStartActivity(rootIntent))
                     .padding(if (isSmall) 11.dp else 13.dp),
             ) {
                 if (!isSmall) {
-                    PulseTopBar(context = context, snapshot = snapshot)
+                    PulseTopBar(context = context, snapshot = snapshot, spicy = isSpicyCard)
                     Spacer(modifier = GlanceModifier.height(6.dp))
                 }
 
@@ -232,7 +241,7 @@ class ShmandelWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot) {
+private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot, spicy: Boolean = false) {
     val hasPhotosUnseen = snapshot.hasUnseenRelic || snapshot.state == WidgetPriorityState.UNEXPOSED_PENDING
     val hasForgeUnseen = snapshot.hasUnseenQuest ||
         snapshot.hasUnseenDraft ||
@@ -243,11 +252,11 @@ private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot) {
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModePill("Auto", "auto", snapshot.viewMode == "auto", snapshot.hasAnythingUnseen)
+        ModePill("Auto", "auto", snapshot.viewMode == "auto", snapshot.hasAnythingUnseen, spicy = spicy && snapshot.viewMode == "auto")
         Spacer(modifier = GlanceModifier.width(4.dp))
-        ModePill("Photos", "photos", snapshot.viewMode == "photos", hasPhotosUnseen)
+        ModePill("Photos", "photos", snapshot.viewMode == "photos", hasPhotosUnseen, spicy = spicy && snapshot.viewMode == "photos")
         Spacer(modifier = GlanceModifier.width(4.dp))
-        ModePill("Forge", "forge", snapshot.viewMode == "forge", hasForgeUnseen)
+        ModePill("Forge", "forge", snapshot.viewMode == "forge", hasForgeUnseen, spicy = false)
 
         Spacer(modifier = GlanceModifier.defaultWeight())
 
@@ -272,7 +281,7 @@ private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot) {
         Spacer(modifier = GlanceModifier.width(4.dp))
         Box(
             modifier = GlanceModifier
-                .background(ImageProvider(R.drawable.widget_pill_accent))
+                .background(ImageProvider(if (spicy) R.drawable.widget_redroom_pill_accent else R.drawable.widget_pill_accent))
                 .clickable(actionStartActivity(openCaptureIntent(context, source = "camera")))
                 .padding(horizontal = 8.dp, vertical = 3.5.dp),
             contentAlignment = Alignment.Center,
@@ -281,7 +290,7 @@ private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot) {
                 text = "Snap",
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.OnAccent),
+                    color = ColorProvider(if (spicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnAccent),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -291,11 +300,27 @@ private fun PulseTopBar(context: Context, snapshot: WidgetSnapshot) {
 }
 
 @Composable
-private fun ModePill(label: String, mode: String, active: Boolean, dot: Boolean) {
+private fun ModePill(
+    label: String,
+    mode: String,
+    active: Boolean,
+    dot: Boolean,
+    spicy: Boolean = false,
+) {
     val text = if (dot && !active) "• $label" else label
+    val bgRes = when {
+        active && spicy -> R.drawable.widget_redroom_pill_accent
+        active -> R.drawable.widget_pill_accent
+        else -> R.drawable.widget_pill_muted
+    }
+    val fgColor = when {
+        active && spicy -> ShmandelColors.SpicyOnAccent
+        active -> ShmandelColors.OnAccent
+        else -> ShmandelColors.OnSurfaceMuted
+    }
     Box(
         modifier = GlanceModifier
-            .background(ImageProvider(if (active) R.drawable.widget_pill_accent else R.drawable.widget_pill_muted))
+            .background(ImageProvider(bgRes))
             .clickable(
                 actionRunCallback<SwitchWidgetModeAction>(
                     actionParametersOf(WidgetActionParams.MODE to mode)
@@ -308,7 +333,7 @@ private fun ModePill(label: String, mode: String, active: Boolean, dot: Boolean)
             text = text,
             maxLines = 1,
             style = TextStyle(
-                color = ColorProvider(if (active) ShmandelColors.OnAccent else ShmandelColors.OnSurfaceMuted),
+                color = ColorProvider(fgColor),
                 fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
             ),
@@ -364,19 +389,24 @@ private fun PulseUnexposedBody(context: Context, relic: RelicEntity, compact: Bo
     val cameraAction = actionStartActivity(openCaptureIntent(context, relicId = relic.id, source = "camera"))
     val libraryAction = actionStartActivity(openCaptureIntent(context, relicId = relic.id, source = "library"))
     val countdown = "${ShmandelWidgetState.formatCountdown(relic.expiresAtEpochMs)} left"
+    val isSpicy = relic.isSpicy
 
     Column(
         modifier = GlanceModifier.fillMaxSize().clickable(cameraAction),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            WidgetStatusPill("NEW · Darkroom", highlighted = true)
+            WidgetStatusPill(
+                text = if (isSpicy) "RED ROOM · NEW" else "NEW · Darkroom",
+                highlighted = true,
+                spicy = isSpicy,
+            )
             Spacer(modifier = GlanceModifier.defaultWeight())
             Text(
                 text = countdown,
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.OnSurfaceMuted),
+                    color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnSurfaceMuted),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Medium,
@@ -386,17 +416,17 @@ private fun PulseUnexposedBody(context: Context, relic: RelicEntity, compact: Bo
         Spacer(modifier = GlanceModifier.defaultWeight())
         if (compact) {
             Text(
-                text = "Partner snapped a moment",
+                text = if (isSpicy) "Velvet film waiting" else "Partner snapped a moment",
                 maxLines = 2,
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.OnBackground),
+                    color = ColorProvider(if (isSpicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 ),
             )
             Spacer(modifier = GlanceModifier.height(2.dp))
             Text(
-                text = "Expose your half to reveal.",
+                text = if (isSpicy) "Expose your half · 24h seal" else "Expose your half to reveal.",
                 maxLines = 2,
                 style = TextStyle(
                     color = ColorProvider(ShmandelColors.OnSurfaceMuted),
@@ -405,26 +435,31 @@ private fun PulseUnexposedBody(context: Context, relic: RelicEntity, compact: Bo
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             WidgetAccentPill(
-                text = "Expose Now",
+                text = if (isSpicy) "Enter Red Room" else "Expose Now",
                 compact = true,
                 onClick = cameraAction,
+                spicy = isSpicy,
                 modifier = GlanceModifier.fillMaxWidth(),
             )
         } else {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(
-                        text = "Partner snapped a moment",
+                        text = if (isSpicy) "Velvet film waiting" else "Partner snapped a moment",
                         maxLines = 2,
                         style = TextStyle(
-                            color = ColorProvider(ShmandelColors.OnBackground),
+                            color = ColorProvider(if (isSpicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnBackground),
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                     )
                     Spacer(modifier = GlanceModifier.height(2.dp))
                     Text(
-                        text = "Snap with Camera or upload from Library to reveal both frames.",
+                        text = if (isSpicy) {
+                            "Expose your half · 24h seal"
+                        } else {
+                            "Snap with Camera or upload from Library to reveal both frames."
+                        },
                         maxLines = 2,
                         style = TextStyle(
                             color = ColorProvider(ShmandelColors.OnSurfaceMuted),
@@ -437,16 +472,18 @@ private fun PulseUnexposedBody(context: Context, relic: RelicEntity, compact: Bo
                     modifier = GlanceModifier
                         .width(68.dp)
                         .height(54.dp)
-                        .background(ImageProvider(R.drawable.widget_card_glass))
+                        .background(
+                            ImageProvider(if (isSpicy) R.drawable.widget_redroom_card_glass else R.drawable.widget_card_glass)
+                        )
                         .padding(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "SEALED",
+                        text = if (isSpicy) "RED ROOM" else "SEALED",
                         maxLines = 1,
                         style = TextStyle(
-                            color = ColorProvider(ShmandelColors.Accent),
+                            color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                         ),
@@ -456,9 +493,10 @@ private fun PulseUnexposedBody(context: Context, relic: RelicEntity, compact: Bo
             Spacer(modifier = GlanceModifier.defaultWeight())
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 WidgetAccentPill(
-                    text = "Camera",
+                    text = if (isSpicy) "Enter Red Room" else "Camera",
                     compact = false,
                     onClick = cameraAction,
+                    spicy = isSpicy,
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
@@ -488,9 +526,14 @@ private fun PulsePhotosBody(
         PulseEmptyBody(context = context, isForgeMode = false, compact = compact)
         return
     }
+    val isSpicy = relic.isSpicy
     val count = snapshot.recentRelics.size.coerceAtLeast(1)
     val dateLabel = ShmandelWidgetState.formatFilmDate(relic.crystallizedAtEpochMs ?: relic.expiresAtEpochMs)
-    val combinedCaption = formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+    val combinedCaption = if (isSpicy) {
+        "Velvet Relic · Hold in app"
+    } else {
+        formatRelicCombinedCaption(relic.u1Caption, relic.u2Caption)
+    }
     val codexAction = actionStartActivity(openCodexIntent(context, relic.id))
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
@@ -500,11 +543,14 @@ private fun PulsePhotosBody(
         ) {
             WidgetStatusPill(
                 text = when {
+                    isSpicy && unseen -> "RED ROOM · NEW"
+                    isSpicy -> "RED ROOM"
                     unseen -> "NEW · Relic"
                     count > 1 -> "Codex ${relicIndex + 1}/$count"
                     else -> "Codex"
                 },
-                highlighted = unseen,
+                highlighted = unseen || isSpicy,
+                spicy = isSpicy,
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             if (!compact) {
@@ -512,7 +558,7 @@ private fun PulsePhotosBody(
                     text = dateLabel,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.Accent),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -531,6 +577,7 @@ private fun PulsePhotosBody(
                     ),
                     size = 20.dp,
                     accent = true,
+                    spicy = isSpicy,
                 )
                 Spacer(modifier = GlanceModifier.width(3.dp))
             }
@@ -573,16 +620,18 @@ private fun PulsePhotosBody(
             ) {
                 PolaroidPrintCard(
                     bitmap = u1Bitmap,
-                    caption = if (large) relic.u1Caption else null,
+                    caption = if (large && !isSpicy) relic.u1Caption else null,
                     dateStamp = if (large) dateLabel else null,
                     chinHeight = if (large) 16.dp else 10.dp,
+                    isSpicy = isSpicy,
                     modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 PolaroidPrintCard(
                     bitmap = u2Bitmap,
-                    caption = if (large) relic.u2Caption else null,
+                    caption = if (large && !isSpicy) relic.u2Caption else null,
                     chinHeight = if (large) 16.dp else 10.dp,
+                    isSpicy = isSpicy,
                     modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                 )
             }
@@ -595,7 +644,7 @@ private fun PulsePhotosBody(
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .defaultWeight()
-                            .background(ImageProvider(R.drawable.widget_pill_accent))
+                            .background(ImageProvider(if (isSpicy) R.drawable.widget_redroom_pill_accent else R.drawable.widget_pill_accent))
                             .clickable(actionStartActivity(openCaptureIntent(context, source = "camera"))),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -603,7 +652,7 @@ private fun PulsePhotosBody(
                             text = "Snap",
                             maxLines = 1,
                             style = TextStyle(
-                                color = ColorProvider(ShmandelColors.OnAccent),
+                                color = ColorProvider(if (isSpicy) ShmandelColors.SpicyOnAccent else ShmandelColors.OnAccent),
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                             ),
@@ -643,7 +692,7 @@ private fun PulsePhotosBody(
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
                 style = TextStyle(
-                    color = ColorProvider(ShmandelColors.OnBackground),
+                    color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnBackground),
                     fontSize = if (compact) 10.sp else 11.sp,
                     fontFamily = FontFamily.Serif,
                     fontStyle = FontStyle.Italic,
@@ -655,7 +704,7 @@ private fun PulsePhotosBody(
                     text = "+${snapshot.waitingPartnerRelicCount} developing",
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(ShmandelColors.Accent),
+                        color = ColorProvider(if (isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -1118,12 +1167,14 @@ private fun PulseLargeBottomStrip(
                         PolaroidPrintCard(
                             bitmap = u1Bitmap,
                             chinHeight = 8.dp,
+                            isSpicy = selectedRelic.isSpicy,
                             modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                         )
                         Spacer(modifier = GlanceModifier.width(5.dp))
                         PolaroidPrintCard(
                             bitmap = u2Bitmap,
                             chinHeight = 8.dp,
+                            isSpicy = selectedRelic.isSpicy,
                             modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                         )
                     }
@@ -1134,10 +1185,14 @@ private fun PulseLargeBottomStrip(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (snapshot.hasUnseenRelic) "NEW RELIC" else "LATEST RELIC",
+                                text = when {
+                                    selectedRelic.isSpicy -> "RED ROOM"
+                                    snapshot.hasUnseenRelic -> "NEW RELIC"
+                                    else -> "LATEST RELIC"
+                                },
                                 maxLines = 1,
                                 style = TextStyle(
-                                    color = ColorProvider(ShmandelColors.Accent),
+                                    color = ColorProvider(if (selectedRelic.isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.Accent),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
@@ -1169,11 +1224,15 @@ private fun PulseLargeBottomStrip(
                         }
                         Spacer(modifier = GlanceModifier.height(2.dp))
                         Text(
-                            text = formatRelicCombinedCaption(selectedRelic.u1Caption, selectedRelic.u2Caption)
-                                ?: "Dual-Frame Memory",
+                            text = if (selectedRelic.isSpicy) {
+                                "Velvet Relic · Hold in app"
+                            } else {
+                                formatRelicCombinedCaption(selectedRelic.u1Caption, selectedRelic.u2Caption)
+                                    ?: "Dual-Frame Memory"
+                            },
                             maxLines = 2,
                             style = TextStyle(
-                                color = ColorProvider(ShmandelColors.OnBackground),
+                                color = ColorProvider(if (selectedRelic.isSpicy) ShmandelColors.SpicyAccentGlow else ShmandelColors.OnBackground),
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Serif,
                                 fontStyle = FontStyle.Italic,

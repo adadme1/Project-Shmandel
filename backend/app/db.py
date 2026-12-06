@@ -17,8 +17,24 @@ def build_engine(database_url: str) -> Engine:
     return create_engine(database_url, connect_args=connect_args)
 
 
+def _migrate_relics_table(engine: Engine) -> None:
+    if engine.dialect.name != "sqlite":
+        return
+    with engine.begin() as conn:
+        rows = conn.exec_driver_sql("PRAGMA table_info(relics)").fetchall()
+        existing_cols = {row[1] for row in rows}
+        for col, ddl in (
+            ("is_spicy", "ALTER TABLE relics ADD COLUMN is_spicy INTEGER NOT NULL DEFAULT 0"),
+            ("u1_blur_thumb", "ALTER TABLE relics ADD COLUMN u1_blur_thumb VARCHAR"),
+            ("u2_blur_thumb", "ALTER TABLE relics ADD COLUMN u2_blur_thumb VARCHAR"),
+        ):
+            if col not in existing_cols:
+                conn.exec_driver_sql(ddl)
+
+
 def init_db(engine: Engine, settings: Settings) -> None:
     SQLModel.metadata.create_all(engine)
+    _migrate_relics_table(engine)
     with Session(engine) as session:
         for uid, name, token in (
             ("u1", settings.u1_name, settings.u1_token),

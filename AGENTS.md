@@ -24,3 +24,7 @@
 ## Android Release Signing & Updates
 - Always sign Android release APKs with the persistent keystore `android/shmandel-release.jks` configured in `android/local.properties` (`SHMANDEL_KEYSTORE_FILE`, `SHMANDEL_KEYSTORE_PASSWORD`, `SHMANDEL_KEYSTORE_ALIAS`, `SHMANDEL_KEY_PASSWORD`). Never commit `.jks` or `local.properties`, and never rotate the keystore (rotating breaks in-place updates on installed devices).
 - When shipping an Android update: bump `versionCode` and `versionName` in `android/app/build.gradle.kts`, run `.\gradlew.bat assembleRelease` (verify signing certificate via `keytool -printcert -jarfile`), and publish a GitHub Release tagged `v<versionName>` with BOTH `shmandel.apk` (renamed from `app-release.apk`) and `Shmandel.ipa` (from `ios/dist/Shmandel.ipa`) so `README.md` `/releases/latest/download/...` links and the in-app `AppUpdater` keep working.
+
+## VPS Backend Deployment
+- Never spawn remote agents on the weak VPS (`ayoub-riahi`). Always deploy Docker updates directly from Windows desktop via `ssh vps` to `/opt/shmandel`.
+- Back up `/opt/shmandel/data/shmandel.db` into `/opt/shmandel/backups/`, sync only `backend/requirements.txt` and `backend/app/` (never overwrite VPS `/opt/shmandel/docker-compose.yml`, `.env`, `data/`, or `media/`), then run `cd /opt/shmandel && docker compose up -d --build`.

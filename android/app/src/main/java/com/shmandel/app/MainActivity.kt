@@ -43,9 +43,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,6 +64,8 @@ import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
 import com.shmandel.app.core.theme.ShmandelTheme
+import com.shmandel.app.core.update.AppUpdater
+import com.shmandel.app.core.update.UpdateInfo
 import com.shmandel.app.feature.codex.CodexListScreen
 import com.shmandel.app.feature.codex.CodexMapScreen
 import com.shmandel.app.feature.codex.RelicDetailDialog
@@ -71,10 +75,12 @@ import com.shmandel.app.feature.forge.ResolverScreen
 import com.shmandel.app.feature.settings.SettingsDialog
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -113,9 +119,58 @@ class MainActivity : ComponentActivity() {
                 var selectedRelic by remember { mutableStateOf<RelicEntity?>(null) }
                 var preselectedSpotId by remember { mutableStateOf<String?>(null) }
                 var initialSyncDone by remember { mutableStateOf(false) }
+                var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+                var dismissedUpdateTag by remember { mutableStateOf<String?>(null) }
+                var updateDownloading by remember { mutableStateOf(false) }
+                var updateProgress by remember { mutableFloatStateOf(0f) }
+                var updateStatus by remember { mutableStateOf<String?>(null) }
+                var pendingInstallApk by remember { mutableStateOf<File?>(null) }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) {}
+
+                fun startUpdate(info: UpdateInfo) {
+                    if (updateDownloading) return
+                    updateDownloading = true
+                    updateProgress = 0f
+                    updateStatus = null
+                    scope.launch {
+                        runCatching {
+                            AppUpdater.downloadApk(this@MainActivity, info) { progress ->
+                                updateProgress = progress
+                            }
+                        }.onSuccess { apk ->
+                            updateDownloading = false
+                            if (AppUpdater.canInstallPackages(this@MainActivity)) {
+                                pendingInstallApk = null
+                                updateStatus = null
+                                AppUpdater.launchInstall(this@MainActivity, apk)
+                            } else {
+                                pendingInstallApk = apk
+                                updateStatus = "Allow 'Install unknown apps' for Shmandel, then return"
+                                AppUpdater.openUnknownSourcesSettings(this@MainActivity)
+                            }
+                        }.onFailure { err ->
+                            updateDownloading = false
+                            updateStatus = err.message ?: "Update download failed"
+                        }
+                    }
+                }
+
+                DisposableEffect(lifecycleOwner, pendingInstallApk) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            val apk = pendingInstallApk
+                            if (apk != null && AppUpdater.canInstallPackages(this@MainActivity)) {
+                                pendingInstallApk = null
+                                updateStatus = null
+                                AppUpdater.launchInstall(this@MainActivity, apk)
+                            }
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
 
                 LaunchedEffect(Unit) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -127,6 +182,10 @@ class MainActivity : ComponentActivity() {
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                     repo.syncFcmToken(scope)
+                    scope.launch {
+                        runCatching { AppUpdater.checkForUpdate(this@MainActivity) }
+                            .onSuccess { availableUpdate = it }
+                    }
                     syncing = true
                     doSync()
                     syncing = false
@@ -230,6 +289,10 @@ class MainActivity : ComponentActivity() {
                                         syncing = syncing,
                                         userName = userName,
                                         errorMessage = errorMessage,
+                                        availableUpdate = availableUpdate?.takeIf { it.versionTag != dismissedUpdateTag },
+                                        updateDownloading = updateDownloading,
+                                        updateProgress = updateProgress,
+                                        updateStatus = updateStatus,
                                         mediaUrl = repo::mediaUrl,
                                         onSync = {
                                             scope.launch {
@@ -238,6 +301,8 @@ class MainActivity : ComponentActivity() {
                                                 syncing = false
                                             }
                                         },
+                                        onInstallUpdate = ::startUpdate,
+                                        onDismissUpdate = { dismissedUpdateTag = availableUpdate?.versionTag },
                                         onOpenSettings = { showSettings = true },
                                         onNewCapture = {
                                             deepLinkCaptureRelicId = null
@@ -306,6 +371,10 @@ class MainActivity : ComponentActivity() {
                         SettingsDialog(
                             repository = repo,
                             onSynced = { userName = repo.currentUserName },
+                            onUpdateFound = { info ->
+                                dismissedUpdateTag = null
+                                availableUpdate = info
+                            },
                             onDismiss = {
                                 showSettings = false
                                 scope.launch {

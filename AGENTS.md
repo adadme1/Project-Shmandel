@@ -20,3 +20,7 @@
 - **Silent FCM:** Send `data`-only payloads (no `notification` block) so `onMessageReceived` runs in background.
 - **Theme:** All colors in one semantic `Theme.kt` (neutral dark bg/surface + one `Accent` token). No custom font downloads.
 - **Double-Blind:** Never return partner votes/filters before both lock in, or partner's unexposed photo/caption while `DEVELOPING`.
+
+## Android Release Signing & Updates
+- Always sign Android release APKs with the persistent keystore `android/shmandel-release.jks` configured in `android/local.properties` (`SHMANDEL_KEYSTORE_FILE`, `SHMANDEL_KEYSTORE_PASSWORD`, `SHMANDEL_KEYSTORE_ALIAS`, `SHMANDEL_KEY_PASSWORD`). Never commit `.jks` or `local.properties`, and never rotate the keystore (rotating breaks in-place updates on installed devices).
+- When shipping an Android update: bump `versionCode` and `versionName` in `android/app/build.gradle.kts`, run `.\gradlew.bat assembleRelease` (verify signing certificate via `keytool -printcert -jarfile`), and publish a GitHub Release tagged `v<versionName>` with BOTH `shmandel.apk` (renamed from `app-release.apk`) and `Shmandel.ipa` (from `ios/dist/Shmandel.ipa`) so `README.md` `/releases/latest/download/...` links and the in-app `AppUpdater` keep working.

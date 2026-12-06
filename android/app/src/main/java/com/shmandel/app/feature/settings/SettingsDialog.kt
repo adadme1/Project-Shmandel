@@ -41,12 +41,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.shmandel.app.BuildConfig
 import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.core.network.ShmandelConfig
 import com.shmandel.app.core.network.ShmandelRepository
 import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.core.update.AppUpdater
+import com.shmandel.app.core.update.UpdateInfo
 import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.launch
 
@@ -54,6 +57,7 @@ import kotlinx.coroutines.launch
 fun SettingsDialog(
     repository: ShmandelRepository,
     onSynced: () -> Unit,
+    onUpdateFound: (UpdateInfo) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -69,6 +73,8 @@ fun SettingsDialog(
     var notifFeedback by remember { mutableStateOf<String?>(null) }
     var tokenCopied by remember { mutableStateOf(false) }
     var widgetReloading by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateCheckText by remember { mutableStateOf<String?>(null) }
     var permissionTick by remember { mutableStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -198,6 +204,29 @@ fun SettingsDialog(
                         widgetReloading = false
                     }
                 }
+
+                SectionLabel("APP UPDATES")
+                Muted("Installed: v${BuildConfig.VERSION_NAME}")
+                ActionRow(if (checkingUpdate) "Checking..." else "Check for Updates", enabled = !checkingUpdate) {
+                    checkingUpdate = true
+                    updateCheckText = null
+                    scope.launch {
+                        runCatching { AppUpdater.checkForUpdate(context) }
+                            .onSuccess { info ->
+                                if (info != null) {
+                                    updateCheckText = "Update ${info.versionTag} available — tap Update on Codex."
+                                    onUpdateFound(info)
+                                } else {
+                                    updateCheckText = "Up to date (v${BuildConfig.VERSION_NAME})."
+                                }
+                            }
+                            .onFailure { err ->
+                                updateCheckText = "Update check failed: ${err.message ?: err.javaClass.simpleName}"
+                            }
+                        checkingUpdate = false
+                    }
+                }
+                updateCheckText?.let { Muted(it) }
             }
         }
     }

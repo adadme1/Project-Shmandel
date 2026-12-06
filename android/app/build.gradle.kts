@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,12 +11,19 @@ android {
     namespace = "com.shmandel.app"
     compileSdk = 34
 
+    val localProps = Properties().apply {
+        val f = rootProject.file("local.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    fun prop(name: String): String? =
+        (project.findProperty(name) as String?) ?: localProps.getProperty(name) ?: System.getenv(name)
+
     defaultConfig {
         applicationId = "com.shmandel.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         val baseUrl = (project.findProperty("SHMANDEL_BASE_URL") as String?) ?: "https://app.yassuo.uk/"
         val authToken = (project.findProperty("SHMANDEL_AUTH_TOKEN") as String?)
@@ -24,6 +33,31 @@ android {
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
         buildConfigField("String", "API_BASE_URL", "\"$baseUrl\"")
         buildConfigField("String", "AUTH_TOKEN", "\"$authToken\"")
+    }
+
+    signingConfigs {
+        val ksPath = prop("SHMANDEL_KEYSTORE_FILE")
+        val ksPass = prop("SHMANDEL_KEYSTORE_PASSWORD")
+        val ksAlias = prop("SHMANDEL_KEY_ALIAS")
+        val keyPass = prop("SHMANDEL_KEY_PASSWORD")
+        if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !ksAlias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+            val ksFile = rootProject.file(ksPath)
+            if (ksFile.exists()) {
+                create("release") {
+                    storeFile = ksFile
+                    storePassword = ksPass
+                    keyAlias = ksAlias
+                    keyPassword = keyPass
+                }
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
     }
 
     buildFeatures {

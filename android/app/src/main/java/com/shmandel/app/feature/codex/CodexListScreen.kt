@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -38,6 +39,7 @@ import com.shmandel.app.core.theme.LiquidGlass
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.ShmandelIcons
 import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.core.update.UpdateInfo
 import com.shmandel.app.feature.darkroom.DevelopingCard
 
 
@@ -48,8 +50,14 @@ fun CodexListScreen(
     syncing: Boolean,
     userName: String?,
     errorMessage: String?,
+    availableUpdate: UpdateInfo? = null,
+    updateDownloading: Boolean = false,
+    updateProgress: Float = 0f,
+    updateStatus: String? = null,
     mediaUrl: (String?) -> String?,
     onSync: () -> Unit,
+    onInstallUpdate: (UpdateInfo) -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onNewCapture: () -> Unit,
     onRespondCapture: (String) -> Unit,
@@ -110,6 +118,106 @@ fun CodexListScreen(
                                 color = if (syncing) ShmandelColors.OnSurfaceMuted else ShmandelColors.Accent,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             )
+                        }
+                    }
+                }
+            }
+
+            if (availableUpdate != null) {
+                item {
+                    LiquidGlass(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        tintAlpha = 0.58f,
+                        highlighted = true,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "Update available · ${availableUpdate.versionTag}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ShmandelColors.Accent,
+                            )
+                            val subtitle = updateStatus ?: if (updateDownloading) {
+                                "Downloading ${(updateProgress * 100).toInt()}%..."
+                            } else {
+                                val mb = if (availableUpdate.sizeBytes > 0L) {
+                                    "%.1f MB · ".format(availableUpdate.sizeBytes / 1_048_576.0)
+                                } else {
+                                    ""
+                                }
+                                "${mb}Tap to install in place"
+                            }
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ShmandelColors.OnBackground,
+                            )
+                            if (updateDownloading) {
+                                LinearProgressIndicator(
+                                    progress = { updateProgress.coerceIn(0f, 1f) },
+                                    color = ShmandelColors.Accent,
+                                    trackColor = ShmandelColors.SurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (updateDownloading) {
+                                                ShmandelColors.SurfaceVariant
+                                            } else {
+                                                ShmandelColors.Accent
+                                            },
+                                        )
+                                        .liquidClickable(enabled = !updateDownloading) {
+                                            onInstallUpdate(availableUpdate)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (updateDownloading) "Downloading..." else "Update now",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (updateDownloading) {
+                                            ShmandelColors.OnSurfaceMuted
+                                        } else {
+                                            ShmandelColors.OnAccent
+                                        },
+                                    )
+                                }
+                                if (!updateDownloading) {
+                                    LiquidGlass(
+                                        modifier = Modifier
+                                            .height(42.dp)
+                                            .liquidClickable(onClick = onDismissUpdate),
+                                        shape = RoundedCornerShape(999.dp),
+                                        tintAlpha = 0.45f,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "Later",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = ShmandelColors.OnSurfaceMuted,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

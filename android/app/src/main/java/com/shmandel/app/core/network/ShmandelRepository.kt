@@ -22,6 +22,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
+import retrofit2.Response
 import java.io.File
 
 class ShmandelRepository(
@@ -149,7 +150,7 @@ class ShmandelRepository(
             syncSpots()
             val syncedRelics = syncRelicsInternal()
             val activeQuest = syncActiveQuestInternal()
-            val draft = api.getActiveDraft()
+            val draft = unwrapNullable(api.getActiveDraft())
             _activeDraft.value = draft
             ShmandelWidgetState.saveCachedDraft(context, draft)
             if (draft != null && draft.partnerLocked && !draft.myLocked) {
@@ -178,8 +179,13 @@ class ShmandelRepository(
         return entity
     }
 
+    private fun <T> unwrapNullable(res: Response<T?>): T? {
+        if (!res.isSuccessful) throw HttpException(res)
+        return res.body()
+    }
+
     private suspend fun syncActiveQuestInternal(): QuestEntity? {
-        val dto = api.getActiveQuest()
+        val dto = unwrapNullable(api.getActiveQuest())
         db.questDao().clearAll()
         val entity = dto?.toEntity()
         if (entity != null) {
@@ -198,7 +204,7 @@ class ShmandelRepository(
     }
 
     suspend fun getActiveDraft(): DraftDto? {
-        val draft = api.getActiveDraft()
+        val draft = unwrapNullable(api.getActiveDraft())
         _activeDraft.value = draft
         ShmandelWidgetState.saveCachedDraft(context, draft)
         return draft

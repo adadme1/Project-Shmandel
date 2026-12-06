@@ -42,7 +42,7 @@ interface ApiService {
     suspend fun startOrGetDraft(@Body body: DraftStartRequest): DraftDto
 
     @GET("api/v1/drafts/active")
-    suspend fun getActiveDraft(): DraftDto?
+    suspend fun getActiveDraft(): Response<DraftDto?>
 
     @PUT("api/v1/drafts/{id}/filters")
     suspend fun updateDraftFilters(
@@ -60,7 +60,7 @@ interface ApiService {
     suspend fun lockDraft(@Path("id") draftId: String): LockResponse
 
     @GET("api/v1/quests/active")
-    suspend fun getActiveQuest(): QuestDto?
+    suspend fun getActiveQuest(): Response<QuestDto?>
 
     @POST("api/v1/quests/{id}/checkin")
     suspend fun checkinQuest(

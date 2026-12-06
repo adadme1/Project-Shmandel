@@ -43,7 +43,7 @@ Every crystallized Relic is saved in **The Codex**, ready to browse even when yo
 
 ## 5. A home-screen widget that knows what matters right now
 
-You shouldn't have to open an app ten times a day to stay in sync. Shmandel comes with a single **Android home-screen widget** that adapts on its own:
+You shouldn't have to open an app ten times a day to stay in sync. Shmandel comes with a single **home-screen widget** (Android & iOS) that adapts on its own:
 - **A photo is waiting?** It nudges you to snap your half so the moment can develop.
 - **Mid-quest or waiting on a vote?** It shows your current clue or lets you know your partner already locked in.
 - **Nothing urgent?** It simply frames your latest shared memory right on your home screen.

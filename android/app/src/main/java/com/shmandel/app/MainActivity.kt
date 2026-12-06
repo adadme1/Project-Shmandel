@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private var captureSource by mutableStateOf<String?>(null)
     private var showCapture by mutableStateOf(false)
     private var activeTab by mutableStateOf(TAB_CODEX)
+    private var incomingMapQuery by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -348,6 +349,8 @@ class MainActivity : ComponentActivity() {
                                         repository = repo,
                                         relics = relics,
                                         spots = spots,
+                                        incomingMapQuery = incomingMapQuery,
+                                        onConsumeIncomingMapQuery = { incomingMapQuery = null },
                                         onSelectRelic = { selectedRelic = it },
                                         onAddSpotToDraft = { spot ->
                                             preselectedSpotId = spot.id
@@ -405,6 +408,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+            if (!shared.isNullOrEmpty()) {
+                showCapture = false
+                activeTab = TAB_MAP
+                incomingMapQuery = shared
+                return
+            }
+        }
         val data = intent?.data
         if (data?.scheme == "shmandel") {
             when (data.host) {

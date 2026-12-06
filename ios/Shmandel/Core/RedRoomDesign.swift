@@ -84,7 +84,7 @@ struct RedRoomVinesOverlay: View {
         if animated {
             TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let pulse = 0.86 + 0.14 * sin(t * 1.35)
+                let pulse = 0.80 + 0.20 * sin(t * 1.65)
                 Canvas { context, size in
                     drawVines(in: &context, size: size, pulse: pulse)
                 }
@@ -105,12 +105,12 @@ struct RedRoomVinesOverlay: View {
         context.opacity = clampedIntensity
         let w = size.width
         let h = size.height
-        let cw = min(w * 0.34, 114.0)
-        let ch = min(h * 0.28, 96.0)
+        let cw = min(w * 0.36, 122.0)
+        let ch = min(h * 0.30, 102.0)
 
         for flipX in [false, true] {
-            drawLushTopCorner(in: &context, w: w, h: h, cw: cw, ch: ch, flipX: flipX, pulse: pulse)
-            drawWhisperBottomCorner(in: &context, w: w, h: h, cw: cw * 0.50, ch: ch * 0.44, flipX: flipX, pulse: pulse)
+            drawEdgyTopBriar(in: &context, w: w, h: h, cw: cw, ch: ch, flipX: flipX, pulse: pulse)
+            drawBarbedBottomCorner(in: &context, w: w, h: h, cw: cw * 0.46, ch: ch * 0.40, flipX: flipX, pulse: pulse)
         }
     }
 
@@ -132,7 +132,7 @@ struct RedRoomVinesOverlay: View {
         )
     }
 
-    private func drawLushTopCorner(
+    private func drawEdgyTopBriar(
         in context: inout GraphicsContext,
         w: CGFloat,
         h: CGFloat,
@@ -145,81 +145,104 @@ struct RedRoomVinesOverlay: View {
             mapCorner(lx, ly, w: w, h: h, cw: cw, ch: ch, flipX: flipX, flipY: false)
         }
 
-        // Upper sweeping velvet vine (root -> mid -> delicate curling tendril)
-        let hRoot = p(0.00, 0.10)
-        let hC1 = p(0.20, 0.02)
-        let hC2 = p(0.42, 0.20)
-        let hMid = p(0.64, 0.11)
-        let hC3 = p(0.80, 0.04)
-        let hC4 = p(0.95, 0.16)
-        let hTip = p(0.92, 0.28)
-        let hCurlC1 = p(0.90, 0.36)
-        let hCurlC2 = p(0.80, 0.35)
-        let hCurlEnd = p(0.82, 0.27)
+        // Primary whip-like horizontal obsidian briar
+        let hRoot = p(0.00, 0.08)
+        let hC1 = p(0.18, 0.01)
+        let hC2 = p(0.36, 0.22)
+        let hMid = p(0.62, 0.09)
+        let hC3 = p(0.80, 0.01)
+        let hC4 = p(0.96, 0.14)
+        let hTip = p(0.98, 0.25)
 
-        // Vertical outer-edge vine (hugs perimeter cleanly)
-        let vRoot = p(0.08, 0.00)
-        let vC1 = p(0.02, 0.22)
-        let vC2 = p(0.18, 0.44)
-        let vMid = p(0.10, 0.68)
-        let vC3 = p(0.04, 0.84)
+        // Intertwined secondary crimson lash weaving around horizontal briar
+        let h2Root = p(0.04, 0.02)
+        let h2C1 = p(0.24, 0.19)
+        let h2C2 = p(0.46, 0.01)
+        let h2Mid = p(0.72, 0.16)
+        let h2C3 = p(0.86, 0.23)
+        let h2C4 = p(0.92, 0.12)
+        let h2Tip = p(0.85, 0.07)
+
+        // Primary vertical outer-edge briar
+        let vRoot = p(0.07, 0.00)
+        let vC1 = p(0.01, 0.20)
+        let vC2 = p(0.20, 0.40)
+        let vMid = p(0.09, 0.66)
+        let vC3 = p(0.02, 0.84)
         let vC4 = p(0.15, 0.96)
-        let vTip = p(0.24, 0.92)
-        let vCurlC1 = p(0.30, 0.89)
-        let vCurlC2 = p(0.28, 0.80)
-        let vCurlEnd = p(0.22, 0.83)
+        let vTip = p(0.23, 0.98)
 
-        // Inner silk filigree flourish cradling the main rose
-        let fP0 = p(0.04, 0.04)
-        let fC1 = p(0.18, 0.12)
-        let fC2 = p(0.22, 0.32)
-        let fP1 = p(0.36, 0.30)
+        // Intertwined secondary vertical lash
+        let v2Root = p(0.02, 0.05)
+        let v2C1 = p(0.17, 0.26)
+        let v2C2 = p(0.02, 0.48)
+        let v2Mid = p(0.14, 0.76)
+        let v2C3 = p(0.19, 0.88)
+        let v2C4 = p(0.10, 0.92)
+        let v2Tip = p(0.06, 0.84)
 
-        var baseSeg = Path()
-        baseSeg.move(to: hRoot)
-        baseSeg.addCurve(to: hMid, control1: hC1, control2: hC2)
-        baseSeg.move(to: vRoot)
-        baseSeg.addCurve(to: vMid, control1: vC1, control2: vC2)
+        var primaryBase = Path()
+        primaryBase.move(to: hRoot)
+        primaryBase.addCurve(to: hMid, control1: hC1, control2: hC2)
+        primaryBase.move(to: vRoot)
+        primaryBase.addCurve(to: vMid, control1: vC1, control2: vC2)
 
-        var tipSeg = Path()
-        tipSeg.move(to: hMid)
-        tipSeg.addCurve(to: hTip, control1: hC3, control2: hC4)
-        tipSeg.addCurve(to: hCurlEnd, control1: hCurlC1, control2: hCurlC2)
-        tipSeg.move(to: vMid)
-        tipSeg.addCurve(to: vTip, control1: vC3, control2: vC4)
-        tipSeg.addCurve(to: vCurlEnd, control1: vCurlC1, control2: vCurlC2)
-        tipSeg.move(to: fP0)
-        tipSeg.addCurve(to: fP1, control1: fC1, control2: fC2)
+        var primaryTip = Path()
+        primaryTip.move(to: hMid)
+        primaryTip.addCurve(to: hTip, control1: hC3, control2: hC4)
+        primaryTip.move(to: vMid)
+        primaryTip.addCurve(to: vTip, control1: vC3, control2: vC4)
 
-        strokeTaperedStem(in: &context, base: baseSeg, tip: tipSeg, start: p(0, 0), end: p(1, 1), flipX: flipX, flipY: false, pulse: pulse, scale: 1.0)
+        var weaveStrand = Path()
+        weaveStrand.move(to: h2Root)
+        weaveStrand.addCurve(to: h2Mid, control1: h2C1, control2: h2C2)
+        weaveStrand.addCurve(to: h2Tip, control1: h2C3, control2: h2C4)
+        weaveStrand.move(to: v2Root)
+        weaveStrand.addCurve(to: v2Mid, control1: v2C1, control2: v2C2)
+        weaveStrand.addCurve(to: v2Tip, control1: v2C3, control2: v2C4)
 
-        // Curved rose thorns along main stems
-        drawCurvedThorn(in: &context, p0: hRoot, c1: hC1, c2: hC2, p3: hMid, t: 0.38, side: 1.0)
-        drawCurvedThorn(in: &context, p0: hRoot, c1: hC1, c2: hC2, p3: hMid, t: 0.74, side: -1.0)
-        drawCurvedThorn(in: &context, p0: vRoot, c1: vC1, c2: vC2, p3: vMid, t: 0.42, side: -1.0)
-        drawCurvedThorn(in: &context, p0: vRoot, c1: vC1, c2: vC2, p3: vMid, t: 0.76, side: 1.0)
+        strokeBriarStrands(
+            in: &context,
+            primaryBase: primaryBase,
+            primaryTip: primaryTip,
+            weave: weaveStrand,
+            start: p(0, 0),
+            end: p(1, 1),
+            flipX: flipX,
+            flipY: false,
+            pulse: pulse,
+            scale: 1.0
+        )
 
-        // Graceful asymmetric velvet rose leaves flowing along stem direction
+        // Wicked elongated dagger-thorns along primary + weaving strands
+        drawDaggerThorn(in: &context, p0: hRoot, c1: hC1, c2: hC2, p3: hMid, t: 0.26, side: 1.0, scale: 1.15)
+        drawDaggerThorn(in: &context, p0: hRoot, c1: hC1, c2: hC2, p3: hMid, t: 0.56, side: -1.0, scale: 1.05)
+        drawDaggerThorn(in: &context, p0: hRoot, c1: hC1, c2: hC2, p3: hMid, t: 0.84, side: 1.0, scale: 0.92)
+        drawDaggerThorn(in: &context, p0: hMid, c1: hC3, c2: hC4, p3: hTip, t: 0.45, side: -1.0, scale: 0.82)
+
+        drawDaggerThorn(in: &context, p0: vRoot, c1: vC1, c2: vC2, p3: vMid, t: 0.28, side: -1.0, scale: 1.12)
+        drawDaggerThorn(in: &context, p0: vRoot, c1: vC1, c2: vC2, p3: vMid, t: 0.58, side: 1.0, scale: 1.02)
+        drawDaggerThorn(in: &context, p0: vRoot, c1: vC1, c2: vC2, p3: vMid, t: 0.86, side: -1.0, scale: 0.90)
+        drawDaggerThorn(in: &context, p0: vMid, c1: vC3, c2: vC4, p3: vTip, t: 0.48, side: 1.0, scale: 0.80)
+
+        // Sleek razor-tipped black-crimson leaves
         let leaves: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (0.30, 0.11, 0.48, 1.05),
-            (0.46, 0.14, -0.32, 0.88),
-            (0.74, 0.10, 0.35, 0.76),
-            (0.11, 0.32, 1.18, 1.02),
-            (0.14, 0.52, 1.82, 0.86),
-            (0.10, 0.74, 1.32, 0.72),
+            (0.32, 0.12, 0.44, 1.05),
+            (0.54, 0.10, -0.36, 0.85),
+            (0.11, 0.34, 1.22, 1.00),
+            (0.12, 0.58, 1.88, 0.82),
         ]
         for (lx, ly, baseAngle, scale) in leaves {
             let angle = flipX ? (.pi - baseAngle) : baseAngle
-            drawVelvetLeaf(in: &context, at: p(lx, ly), angle: angle, scale: scale)
+            drawRazorLeaf(in: &context, at: p(lx, ly), angle: angle, scale: scale)
         }
 
-        // Sculpted layered velvet roses (main corner rose + delicate tendril buds)
-        drawSculptedRose(in: &context, at: p(0.23, 0.21), radius: 8.4, pulse: pulse, rotationSeed: flipX ? 1.1 : 0.3)
-        drawSculptedRose(in: &context, at: p(0.64, 0.11), radius: 5.2, pulse: pulse, rotationSeed: flipX ? 2.4 : 1.7)
-        drawSculptedRose(in: &context, at: p(0.10, 0.68), radius: 4.8, pulse: pulse, rotationSeed: flipX ? 0.6 : 2.9)
+        // Dramatic dark-tattoo gothic rose in the corner + sharp ember bud on outer stem
+        drawGothicRose(in: &context, at: p(0.20, 0.19), radius: 9.2, pulse: pulse, rotationSeed: flipX ? 1.2 : 0.25)
+        drawGothicRose(in: &context, at: p(0.62, 0.09), radius: 4.8, pulse: pulse, rotationSeed: flipX ? 2.5 : 1.6)
     }
 
-    private func drawWhisperBottomCorner(
+    private func drawBarbedBottomCorner(
         in context: inout GraphicsContext,
         w: CGFloat,
         h: CGFloat,
@@ -232,30 +255,49 @@ struct RedRoomVinesOverlay: View {
             mapCorner(lx, ly, w: w, h: h, cw: cw, ch: ch, flipX: flipX, flipY: true)
         }
 
-        // Subtle, ultra-delicate corner whisper curls hugged tight to the bottom corners (never crowds captions)
-        var baseSeg = Path()
-        baseSeg.move(to: p(0.00, 0.12))
-        baseSeg.addCurve(to: p(0.58, 0.08), control1: p(0.18, 0.02), control2: p(0.40, 0.16))
-        baseSeg.move(to: p(0.10, 0.00))
-        baseSeg.addCurve(to: p(0.09, 0.60), control1: p(0.02, 0.20), control2: p(0.16, 0.42))
+        // Sleek barbed corner-bracket whips tucked tight to bottom corners (zero caption overlap)
+        let h0 = p(0.00, 0.10)
+        let hC1 = p(0.22, 0.02)
+        let hC2 = p(0.52, 0.14)
+        let h1 = p(0.88, 0.06)
 
-        var tipSeg = Path()
-        tipSeg.move(to: p(0.58, 0.08))
-        tipSeg.addCurve(to: p(0.86, 0.18), control1: p(0.74, 0.04), control2: p(0.88, 0.10))
-        tipSeg.move(to: p(0.09, 0.60))
-        tipSeg.addCurve(to: p(0.18, 0.84), control1: p(0.05, 0.74), control2: p(0.12, 0.86))
+        let v0 = p(0.09, 0.00)
+        let vC1 = p(0.02, 0.24)
+        let vC2 = p(0.14, 0.54)
+        let v1 = p(0.07, 0.88)
 
-        strokeTaperedStem(in: &context, base: baseSeg, tip: tipSeg, start: p(0, 0), end: p(1, 1), flipX: flipX, flipY: true, pulse: pulse, scale: 0.72)
+        var primaryBase = Path()
+        primaryBase.move(to: h0)
+        primaryBase.addCurve(to: h1, control1: hC1, control2: hC2)
+        primaryBase.move(to: v0)
+        primaryBase.addCurve(to: v1, control1: vC1, control2: vC2)
 
-        let angle = flipX ? (.pi + 0.35) : -0.35
-        drawVelvetLeaf(in: &context, at: p(0.32, 0.10), angle: angle, scale: 0.68)
-        drawSculptedRose(in: &context, at: p(0.17, 0.16), radius: 4.6, pulse: pulse, rotationSeed: flipX ? 2.1 : 0.9)
+        var weave = Path()
+        weave.move(to: p(0.03, 0.03))
+        weave.addCurve(to: p(0.66, 0.12), control1: p(0.24, 0.14), control2: p(0.46, 0.02))
+
+        strokeBriarStrands(
+            in: &context,
+            primaryBase: primaryBase,
+            primaryTip: Path(),
+            weave: weave,
+            start: p(0, 0),
+            end: p(1, 1),
+            flipX: flipX,
+            flipY: true,
+            pulse: pulse,
+            scale: 0.70
+        )
+
+        drawDaggerThorn(in: &context, p0: h0, c1: hC1, c2: hC2, p3: h1, t: 0.44, side: -1.0, scale: 0.78)
+        drawDaggerThorn(in: &context, p0: v0, c1: vC1, c2: vC2, p3: v1, t: 0.46, side: 1.0, scale: 0.78)
     }
 
-    private func strokeTaperedStem(
+    private func strokeBriarStrands(
         in context: inout GraphicsContext,
-        base: Path,
-        tip: Path,
+        primaryBase: Path,
+        primaryTip: Path,
+        weave: Path,
         start: CGPoint,
         end: CGPoint,
         flipX: Bool,
@@ -263,49 +305,63 @@ struct RedRoomVinesOverlay: View {
         pulse: Double,
         scale: CGFloat
     ) {
-        let sx: CGFloat = (flipX ? -0.45 : 0.45) * scale
-        let sy: CGFloat = (flipY ? -0.45 : 0.45) * scale
-        let highlightGradient = Gradient(colors: [
-            ShmandelColors.spicyVineMid.opacity(0.92),
-            ShmandelColors.spicyAccentGlow.opacity(0.85),
-            ShmandelColors.accent.opacity(0.52)
+        let obsidian = Color(hex: 0x120206)
+        let sx: CGFloat = (flipX ? -0.5 : 0.5) * scale
+        let sy: CGFloat = (flipY ? -0.5 : 0.5) * scale
+        let shift = CGAffineTransform(translationX: sx, y: sy)
+
+        let neonRim = Gradient(colors: [
+            ShmandelColors.spicyAccent.opacity(0.95),
+            ShmandelColors.spicyAccentGlow.opacity(0.92),
+            ShmandelColors.spicyVineMid.opacity(0.65)
         ])
 
-        // Soft ambient crimson aura
+        // Moody scarlet underglow
         context.stroke(
-            base,
-            with: .color(ShmandelColors.spicyAccent.opacity(0.18 * pulse)),
-            style: StrokeStyle(lineWidth: 5.2 * scale, lineCap: .round, lineJoin: .round)
+            primaryBase,
+            with: .color(ShmandelColors.spicyAccent.opacity(0.26 * pulse)),
+            style: StrokeStyle(lineWidth: 6.2 * scale, lineCap: .round, lineJoin: .round)
         )
         context.stroke(
-            tip,
-            with: .color(ShmandelColors.spicyAccent.opacity(0.13 * pulse)),
-            style: StrokeStyle(lineWidth: 3.0 * scale, lineCap: .round, lineJoin: .round)
-        )
-
-        // Deep oxblood silk core (tapered from base to tip)
-        context.stroke(
-            base,
-            with: .color(ShmandelColors.spicyVineDark.opacity(0.94)),
-            style: StrokeStyle(lineWidth: 2.1 * scale, lineCap: .round, lineJoin: .round)
-        )
-        context.stroke(
-            tip,
-            with: .color(ShmandelColors.spicyVineDark.opacity(0.86)),
-            style: StrokeStyle(lineWidth: 1.15 * scale, lineCap: .round, lineJoin: .round)
+            weave,
+            with: .color(ShmandelColors.spicyAccentGlow.opacity(0.18 * pulse)),
+            style: StrokeStyle(lineWidth: 3.4 * scale, lineCap: .round, lineJoin: .round)
         )
 
-        // Warm rose-crimson specular rim
-        let shift = CGAffineTransform(translationX: sx, y: sy)
+        // Jet-obsidian primary briar core
         context.stroke(
-            base.applying(shift),
-            with: .linearGradient(highlightGradient, startPoint: start, endPoint: end),
-            style: StrokeStyle(lineWidth: 0.95 * scale, lineCap: .round, lineJoin: .round)
+            primaryBase,
+            with: .color(obsidian.opacity(0.96)),
+            style: StrokeStyle(lineWidth: 2.5 * scale, lineCap: .round, lineJoin: .round)
         )
         context.stroke(
-            tip.applying(shift),
-            with: .linearGradient(highlightGradient, startPoint: start, endPoint: end),
+            primaryTip,
+            with: .color(obsidian.opacity(0.90)),
+            style: StrokeStyle(lineWidth: 1.2 * scale, lineCap: .round, lineJoin: .round)
+        )
+
+        // Razor-sharp electric crimson specular edge
+        context.stroke(
+            primaryBase.applying(shift),
+            with: .linearGradient(neonRim, startPoint: start, endPoint: end),
+            style: StrokeStyle(lineWidth: 1.05 * scale, lineCap: .round, lineJoin: .round)
+        )
+        context.stroke(
+            primaryTip.applying(shift),
+            with: .linearGradient(neonRim, startPoint: start, endPoint: end),
             style: StrokeStyle(lineWidth: 0.65 * scale, lineCap: .round, lineJoin: .round)
+        )
+
+        // Intertwined thin crimson lash strand
+        context.stroke(
+            weave,
+            with: .color(obsidian.opacity(0.88)),
+            style: StrokeStyle(lineWidth: 1.4 * scale, lineCap: .round, lineJoin: .round)
+        )
+        context.stroke(
+            weave.applying(shift),
+            with: .linearGradient(neonRim, startPoint: start, endPoint: end),
+            style: StrokeStyle(lineWidth: 0.85 * scale, lineCap: .round, lineJoin: .round)
         )
     }
 
@@ -329,31 +385,32 @@ struct RedRoomVinesOverlay: View {
         return (CGPoint(x: x, y: y), CGVector(dx: dx / len, dy: dy / len))
     }
 
-    private func drawCurvedThorn(
+    private func drawDaggerThorn(
         in context: inout GraphicsContext,
         p0: CGPoint,
         c1: CGPoint,
         c2: CGPoint,
         p3: CGPoint,
         t: CGFloat,
-        side: CGFloat
+        side: CGFloat,
+        scale: CGFloat
     ) {
         let (pt, tangent) = cubicPointAndTangent(p0: p0, c1: c1, c2: c2, p3: p3, t: t)
         let normal = CGVector(dx: -tangent.dy * side, dy: tangent.dx * side)
 
-        let baseBack = CGPoint(x: pt.x - tangent.dx * 2.4, y: pt.y - tangent.dy * 2.4)
-        let baseFwd = CGPoint(x: pt.x + tangent.dx * 1.6, y: pt.y + tangent.dy * 1.6)
+        let baseBack = CGPoint(x: pt.x - tangent.dx * (3.0 * scale), y: pt.y - tangent.dy * (3.0 * scale))
+        let baseFwd = CGPoint(x: pt.x + tangent.dx * (1.8 * scale), y: pt.y + tangent.dy * (1.8 * scale))
         let tip = CGPoint(
-            x: pt.x + normal.dx * 4.6 - tangent.dx * 1.8,
-            y: pt.y + normal.dy * 4.6 - tangent.dy * 1.8
+            x: pt.x + normal.dx * (7.2 * scale) - tangent.dx * (2.8 * scale),
+            y: pt.y + normal.dy * (7.2 * scale) - tangent.dy * (2.8 * scale)
         )
         let ctrlBack = CGPoint(
-            x: pt.x + normal.dx * 1.4 - tangent.dx * 1.1,
-            y: pt.y + normal.dy * 1.4 - tangent.dy * 1.1
+            x: pt.x + normal.dx * (1.8 * scale) - tangent.dx * (1.4 * scale),
+            y: pt.y + normal.dy * (1.8 * scale) - tangent.dy * (1.4 * scale)
         )
         let ctrlFwd = CGPoint(
-            x: pt.x + normal.dx * 2.2 + tangent.dx * 0.4,
-            y: pt.y + normal.dy * 2.2 + tangent.dy * 0.4
+            x: pt.x + normal.dx * (3.2 * scale) + tangent.dx * (0.2 * scale),
+            y: pt.y + normal.dy * (3.2 * scale) + tangent.dy * (0.2 * scale)
         )
 
         var thorn = Path()
@@ -362,24 +419,24 @@ struct RedRoomVinesOverlay: View {
         thorn.addQuadCurve(to: baseFwd, control: ctrlFwd)
         thorn.closeSubpath()
 
-        context.fill(thorn, with: .color(ShmandelColors.spicyVineDark.opacity(0.95)))
+        context.fill(thorn, with: .color(Color(hex: 0x120206).opacity(0.98)))
         context.stroke(
             thorn,
-            with: .color(ShmandelColors.spicyVineMid.opacity(0.75)),
-            style: StrokeStyle(lineWidth: 0.55, lineCap: .round, lineJoin: .round)
+            with: .color(ShmandelColors.spicyAccentGlow.opacity(0.85)),
+            style: StrokeStyle(lineWidth: 0.72, lineCap: .round, lineJoin: .round)
         )
     }
 
-    private func drawVelvetLeaf(in context: inout GraphicsContext, at anchor: CGPoint, angle: CGFloat, scale: CGFloat) {
-        let len: CGFloat = 11.5 * scale
-        let wid: CGFloat = 3.9 * scale
+    private func drawRazorLeaf(in context: inout GraphicsContext, at anchor: CGPoint, angle: CGFloat, scale: CGFloat) {
+        let len: CGFloat = 13.5 * scale
+        let wid: CGFloat = 3.1 * scale
         let cosT = cos(angle)
         let sinT = sin(angle)
         let tip = CGPoint(x: anchor.x + cosT * len, y: anchor.y + sinT * len)
-        let mid1 = CGPoint(x: anchor.x + cosT * (len * 0.42), y: anchor.y + sinT * (len * 0.42))
-        let mid2 = CGPoint(x: anchor.x + cosT * (len * 0.56), y: anchor.y + sinT * (len * 0.56))
+        let mid1 = CGPoint(x: anchor.x + cosT * (len * 0.34), y: anchor.y + sinT * (len * 0.34))
+        let mid2 = CGPoint(x: anchor.x + cosT * (len * 0.44), y: anchor.y + sinT * (len * 0.44))
         let ctrl1 = CGPoint(x: mid1.x - sinT * wid, y: mid1.y + cosT * wid)
-        let ctrl2 = CGPoint(x: mid2.x + sinT * (wid * 0.82), y: mid2.y - cosT * (wid * 0.82))
+        let ctrl2 = CGPoint(x: mid2.x + sinT * (wid * 0.78), y: mid2.y - cosT * (wid * 0.78))
 
         var leaf = Path()
         leaf.move(to: anchor)
@@ -391,9 +448,9 @@ struct RedRoomVinesOverlay: View {
             leaf,
             with: .linearGradient(
                 Gradient(colors: [
-                    ShmandelColors.spicyVineDark.opacity(0.94),
-                    ShmandelColors.spicyAccentDeep.opacity(0.88),
-                    ShmandelColors.spicyVineMid.opacity(0.72)
+                    Color(hex: 0x120206).opacity(0.96),
+                    ShmandelColors.spicyVineDark.opacity(0.95),
+                    ShmandelColors.spicyAccentDeep.opacity(0.85)
                 ]),
                 startPoint: anchor,
                 endPoint: tip
@@ -401,38 +458,37 @@ struct RedRoomVinesOverlay: View {
         )
         context.stroke(
             leaf,
-            with: .color(ShmandelColors.spicyAccentGlow.opacity(0.32)),
-            style: StrokeStyle(lineWidth: 0.5, lineCap: .round)
+            with: .color(ShmandelColors.spicyAccent.opacity(0.68)),
+            style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
         )
 
         var vein = Path()
         vein.move(to: anchor)
-        vein.addQuadCurve(
-            to: CGPoint(x: anchor.x + cosT * (len * 0.78), y: anchor.y + sinT * (len * 0.78)),
-            control: CGPoint(x: mid1.x - sinT * (wid * 0.14), y: mid1.y + cosT * (wid * 0.14))
-        )
+        vein.addLine(to: CGPoint(x: anchor.x + cosT * (len * 0.82), y: anchor.y + sinT * (len * 0.82)))
         context.stroke(
             vein,
-            with: .color(ShmandelColors.accent.opacity(0.38)),
+            with: .color(ShmandelColors.spicyAccentGlow.opacity(0.55)),
             style: StrokeStyle(lineWidth: 0.55, lineCap: .round)
         )
     }
 
-    private func drawSculptedRose(
+    private func drawGothicRose(
         in context: inout GraphicsContext,
         at center: CGPoint,
         radius: CGFloat,
         pulse: Double,
         rotationSeed: CGFloat
     ) {
-        // Warm crimson velvet halo
-        let haloR = radius * 2.1
+        let obsidian = Color(hex: 0x120206)
+
+        // Dramatic scarlet ember glow behind the dark rose
+        let haloR = radius * 2.3
         context.fill(
             Path(ellipseIn: CGRect(x: center.x - haloR, y: center.y - haloR, width: haloR * 2, height: haloR * 2)),
             with: .radialGradient(
                 Gradient(colors: [
-                    ShmandelColors.spicyAccent.opacity(0.28 * pulse),
-                    ShmandelColors.spicyAccentDeep.opacity(0.08 * pulse),
+                    ShmandelColors.spicyAccent.opacity(0.38 * pulse),
+                    ShmandelColors.spicyAccentDeep.opacity(0.12 * pulse),
                     .clear
                 ]),
                 center: center,
@@ -441,64 +497,68 @@ struct RedRoomVinesOverlay: View {
             )
         )
 
-        // Outer dark velvet petals (5 overlapping sculpted petals)
+        // Outer black-velvet sharp petals with vivid crimson rims
         for i in 0..<5 {
             let a = rotationSeed + CGFloat(i) * (.pi * 2.0 / 5.0)
-            drawRosePetal(
+            drawSharpPetal(
                 in: &context,
                 center: center,
                 angle: a,
-                reach: radius,
-                spread: radius * 0.72,
-                fill: ShmandelColors.spicyAccentDeep.opacity(0.95),
-                rim: ShmandelColors.spicyVineMid.opacity(0.65)
+                reach: radius * 1.08,
+                spread: radius * 0.66,
+                fill: obsidian.opacity(0.96),
+                rim: ShmandelColors.spicyAccent.opacity(0.85),
+                rimWidth: 0.85
             )
         }
 
-        // Mid ruby-crimson petals (4 offset petals)
+        // Mid deep-blood velvet petals
         for i in 0..<4 {
-            let a = rotationSeed + 0.55 + CGFloat(i) * (.pi * 2.0 / 4.0)
-            drawRosePetal(
+            let a = rotationSeed + 0.52 + CGFloat(i) * (.pi * 2.0 / 4.0)
+            drawSharpPetal(
                 in: &context,
                 center: center,
                 angle: a,
-                reach: radius * 0.68,
-                spread: radius * 0.54,
-                fill: ShmandelColors.spicyAccent.opacity(0.94),
-                rim: ShmandelColors.spicyAccentGlow.opacity(0.60)
+                reach: radius * 0.74,
+                spread: radius * 0.50,
+                fill: ShmandelColors.spicyVineDark.opacity(0.96),
+                rim: ShmandelColors.spicyAccentGlow.opacity(0.88),
+                rimWidth: 0.78
             )
         }
 
-        // Inner glowing bud swirl (3 tight petals)
+        // Inner glowing scarlet-neon spiral core
         for i in 0..<3 {
-            let a = rotationSeed + 1.1 + CGFloat(i) * (.pi * 2.0 / 3.0)
-            drawRosePetal(
+            let a = rotationSeed + 1.08 + CGFloat(i) * (.pi * 2.0 / 3.0)
+            drawSharpPetal(
                 in: &context,
                 center: center,
                 angle: a,
-                reach: radius * 0.38,
-                spread: radius * 0.32,
-                fill: ShmandelColors.spicyVineTip.opacity(0.92),
-                rim: ShmandelColors.accent.opacity(0.55)
+                reach: radius * 0.44,
+                spread: radius * 0.30,
+                fill: ShmandelColors.spicyAccent.opacity(0.95),
+                rim: ShmandelColors.spicyVineTip.opacity(0.92),
+                rimWidth: 0.7
             )
         }
 
-        // Deep velvet core dot
-        let coreR = max(1.1, radius * 0.16)
+        // Pinpoint dark heart
+        let coreR = max(1.2, radius * 0.15)
         context.fill(
             Path(ellipseIn: CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)),
-            with: .color(ShmandelColors.spicyVineDark.opacity(0.9))
+            with: .color(obsidian)
         )
     }
 
-    private func drawRosePetal(
+    private func drawSharpPetal(
         in context: inout GraphicsContext,
         center: CGPoint,
         angle: CGFloat,
         reach: CGFloat,
         spread: CGFloat,
         fill: Color,
-        rim: Color
+        rim: Color,
+        rimWidth: CGFloat
     ) {
         let cosA = cos(angle)
         let sinA = sin(angle)
@@ -507,12 +567,12 @@ struct RedRoomVinesOverlay: View {
 
         let tip = CGPoint(x: center.x + cosA * reach, y: center.y + sinA * reach)
         let c1 = CGPoint(
-            x: center.x + cosA * (reach * 0.68) + perpX * spread,
-            y: center.y + sinA * (reach * 0.68) + perpY * spread
+            x: center.x + cosA * (reach * 0.55) + perpX * spread,
+            y: center.y + sinA * (reach * 0.55) + perpY * spread
         )
         let c2 = CGPoint(
-            x: center.x + cosA * (reach * 0.68) - perpX * spread,
-            y: center.y + sinA * (reach * 0.68) - perpY * spread
+            x: center.x + cosA * (reach * 0.72) - perpX * (spread * 0.75),
+            y: center.y + sinA * (reach * 0.72) - perpY * (spread * 0.75)
         )
 
         var petal = Path()
@@ -522,7 +582,7 @@ struct RedRoomVinesOverlay: View {
         petal.closeSubpath()
 
         context.fill(petal, with: .color(fill))
-        context.stroke(petal, with: .color(rim), style: StrokeStyle(lineWidth: 0.55, lineCap: .round, lineJoin: .round))
+        context.stroke(petal, with: .color(rim), style: StrokeStyle(lineWidth: rimWidth, lineCap: .round, lineJoin: .round))
     }
 }
 

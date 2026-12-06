@@ -59,7 +59,7 @@ class WebPushSender:
         self._settings = settings
         self._engine = engine
         self._burst_delays = burst_delays
-        self._subject = settings.vapid_subject or "mailto:shmandel@local"
+        self._subject = settings.vapid_subject or "mailto:alerts@shmandel.app"
         self._private_key: ec.EllipticCurvePrivateKey | None = None
         self._public_key_b64: str | None = None
 
@@ -187,6 +187,13 @@ class WebPushSender:
         )
         try:
             resp = httpx.post(endpoint, headers=headers, content=payload_bytes, timeout=10.0)
+            if not (200 <= resp.status_code < 300):
+                logger.warning(
+                    "Web Push non-2xx (%s) for %s: %s",
+                    resp.status_code,
+                    endpoint[:80],
+                    (resp.text or "")[:200],
+                )
             return resp.status_code
         except Exception as exc:
             logger.warning("Web Push POST failed for %s: %s", endpoint, exc)

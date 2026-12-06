@@ -440,11 +440,19 @@
         }
         const reg = await navigator.serviceWorker.ready;
         const { public_key } = await api("/web-push/vapid-public-key");
+        const expectedKey = urlBase64ToUint8Array(public_key);
         let sub = await reg.pushManager.getSubscription();
+        if (sub && sub.options && sub.options.applicationServerKey) {
+          const existingKey = arrayBufferToB64Url(sub.options.applicationServerKey);
+          if (existingKey !== public_key) {
+            await sub.unsubscribe().catch(() => {});
+            sub = null;
+          }
+        }
         if (!sub) {
           sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(public_key),
+            applicationServerKey: expectedKey,
           });
         }
         const p256dh = arrayBufferToB64Url(sub.getKey("p256dh"));
@@ -477,7 +485,7 @@
         });
         msgEl.textContent = res.sent > 0
           ? `Sent Red Room buzz (${res.sent} device).`
-          : "No active push subscriptions on this user yet — enable alerts first.";
+          : "Push could not be delivered — tap Re-sync Alerts and try again.";
         msgEl.className = res.sent > 0 ? "ok-msg" : "err";
       } catch (e) {
         msgEl.textContent = e.message || "Test push failed";

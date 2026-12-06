@@ -19,7 +19,7 @@ class Settings:
     cf_access_aud: str | None = None
     vapid_public_key: str | None = None
     vapid_private_key: str | None = None
-    vapid_subject: str = "mailto:shmandel@local"
+    vapid_subject: str = "mailto:alerts@shmandel.app"
     vapid_keys_file: Path | None = None
     ntfy_url_u1: str | None = None
     ntfy_url_u2: str | None = None
@@ -60,7 +60,7 @@ def load_settings() -> Settings:
         cf_access_aud=os.getenv("CF_ACCESS_AUD") or None,
         vapid_public_key=os.getenv("VAPID_PUBLIC_KEY") or None,
         vapid_private_key=os.getenv("VAPID_PRIVATE_KEY") or None,
-        vapid_subject=os.getenv("VAPID_SUBJECT") or "mailto:shmandel@local",
+        vapid_subject=os.getenv("VAPID_SUBJECT") or "mailto:alerts@shmandel.app",
         vapid_keys_file=vapid_keys_file,
         ntfy_url_u1=os.getenv("NTFY_URL_U1") or None,
         ntfy_url_u2=os.getenv("NTFY_URL_U2") or None,

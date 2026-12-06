@@ -49,6 +49,10 @@ targets:
           - CFBundleURLName: com.shmandel.app
             CFBundleURLSchemes:
               - shmandel
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.shmandel.app.refresh
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shmandel.app
@@ -57,6 +61,9 @@ targets:
     dependencies:
       - target: ShmandelWidgetExtension
         embed: true
+      - sdk: UserNotifications.framework
+      - sdk: BackgroundTasks.framework
+      - sdk: AppIntents.framework
 
   ShmandelWidgetExtension:
     type: app-extension
@@ -70,6 +77,8 @@ targets:
       - path: Shmandel/Core/ApiClient.swift
       - path: Shmandel/Core/Theme.swift
       - path: Shmandel/Core/WidgetShared.swift
+      - path: Shmandel/Core/NotificationManager.swift
+      - path: Shmandel/Core/WidgetIntents.swift
     info:
       path: ShmandelWidget/Info.plist
       properties:
@@ -92,3 +101,5 @@ targets:
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+      - sdk: UserNotifications.framework
+      - sdk: AppIntents.framework

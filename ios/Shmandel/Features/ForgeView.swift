@@ -205,6 +205,7 @@ private struct ResolverScreenView: View {
         do {
             store.activeDraft = try await store.api.startOrGetDraft(fogOfWar: fogOfWar)
             preselectedSpotId = nil
+            await store.syncWidgetSnapshot()
         } catch {
             statusBanner = error.localizedDescription
         }
@@ -231,6 +232,7 @@ private struct ResolverScreenView: View {
                     candidates: candidates, matchedQuestId: d.matchedQuestId
                 )
             }
+            await store.syncWidgetSnapshot()
         } catch {
             statusBanner = error.localizedDescription
         }
@@ -240,6 +242,8 @@ private struct ResolverScreenView: View {
         do {
             try await store.api.voteDraft(draftId: draftId, spotId: spotId, vote: kind)
             votes[spotId] = kind
+            ShmandelShared.recordVote(draftId: draftId, spotId: spotId)
+            await store.syncWidgetSnapshot()
         } catch {
             statusBanner = error.localizedDescription
         }
@@ -254,6 +258,7 @@ private struct ResolverScreenView: View {
                 store.activeQuest = q
                 store.activeDraft = nil
                 preselectedSpotId = nil
+                await store.syncAll()
             } else {
                 statusBanner = "Locked in (\(res.status)). Waiting for partner."
                 await store.syncAll()
@@ -358,6 +363,7 @@ private struct QuestScreenView: View {
             let updated = try await store.api.checkinQuest(questId: quest.id, lat: coord.latitude, lng: coord.longitude)
             store.activeQuest = updated
             feedback = updated.status == "COMPLETED" ? "Quest completed!" : "Checked in! Next waypoint unlocked."
+            await store.syncWidgetSnapshot()
         } catch {
             feedback = error.localizedDescription
         }

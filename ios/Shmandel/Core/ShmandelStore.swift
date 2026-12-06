@@ -136,8 +136,46 @@ final class ShmandelStore: ObservableObject {
             self.activeDraft = try await draftReq
             saveCache()
             await syncWidgetSnapshot()
+            await NotificationManager.shared.processUpdate(
+                me: me,
+                relics: relics,
+                activeQuest: activeQuest,
+                activeDraft: activeDraft
+            )
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func syncSilently() async {
+        do {
+            async let meReq = api.me()
+            async let spotsReq = api.getSpots()
+            async let relicsReq = api.getRelics()
+            async let questReq = api.getActiveQuest()
+            async let draftReq = api.getActiveDraft()
+
+            let meVal = try await meReq
+            let spotsVal = try await spotsReq
+            let relicsVal = try await relicsReq
+            let questVal = try await questReq
+            let draftVal = try await draftReq
+
+            self.me = meVal
+            self.spots = spotsVal
+            self.relics = relicsVal
+            self.activeQuest = questVal
+            self.activeDraft = draftVal
+            saveCache()
+            await syncWidgetSnapshot()
+            await NotificationManager.shared.processUpdate(
+                me: meVal,
+                relics: relicsVal,
+                activeQuest: questVal,
+                activeDraft: draftVal
+            )
+        } catch {
+            // Silent foreground poll ignores transient errors
         }
     }
 
@@ -146,6 +184,12 @@ final class ShmandelStore: ObservableObject {
             self.activeQuest = quest
             saveCache()
             await syncWidgetSnapshot()
+            await NotificationManager.shared.processUpdate(
+                me: me,
+                relics: relics,
+                activeQuest: activeQuest,
+                activeDraft: activeDraft
+            )
         }
     }
 
@@ -157,21 +201,12 @@ final class ShmandelStore: ObservableObject {
             activeDraft: activeDraft
         )
         WidgetSnapshotStore.saveSnapshot(snapshot)
-
-        if snapshot.state == .latestRelic {
-            async let img1 = api.loadImage(filename: snapshot.u1ThumbFilename)
-            async let img2 = api.loadImage(filename: snapshot.u2ThumbFilename)
-            if let u1 = await img1 {
-                WidgetSnapshotStore.saveThumb(u1, slot: "u1")
-            }
-            if let u2 = await img2 {
-                WidgetSnapshotStore.saveThumb(u2, slot: "u2")
-            }
-        } else {
-            WidgetSnapshotStore.clearThumbs()
-        }
-
+        await WidgetSnapshotStore.syncAllRelicThumbs(relics: snapshot.recentRelics, api: api)
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    static func performBackgroundRefresh() async -> Bool {
+        await WidgetSyncRunner.syncFromBackend()
     }
 
     func testConnection() async -> String {

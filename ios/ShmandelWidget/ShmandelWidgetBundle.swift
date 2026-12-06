@@ -5,5 +5,7 @@ import WidgetKit
 struct ShmandelWidgetBundle: WidgetBundle {
     var body: some Widget {
         ShmandelWidget()
+        ShmandelPolaroidWidget()
+        ShmandelLockWidget()
     }
 }

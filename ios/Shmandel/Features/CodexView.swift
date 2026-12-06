@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct CodexView: View {
     @ObservedObject var store: ShmandelStore
@@ -249,8 +250,25 @@ struct RelicDetailSheet: View {
 struct SettingsSheet: View {
     @ObservedObject var store: ShmandelStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var statusText: String?
     @State private var testing = false
+    @State private var notifStatus: UNAuthorizationStatus = .notDetermined
+    @State private var notifDarkroom = ShmandelShared.notifDarkroomEnabled
+    @State private var notifForge = ShmandelShared.notifForgeEnabled
+    @State private var notifCodex = ShmandelShared.notifCodexEnabled
+    @State private var notifFeedback: String?
+
+    private var notifStatusLabel: String {
+        switch notifStatus {
+        case .authorized: return "Enabled"
+        case .provisional: return "Provisional"
+        case .ephemeral: return "Ephemeral"
+        case .denied: return "Blocked in iOS Settings"
+        case .notDetermined: return "Not Requested"
+        @unknown default: return "Unknown"
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -291,8 +309,80 @@ struct SettingsSheet: View {
                         }
                     }
                     .listRowBackground(ShmandelColors.surface)
+
+                    Section("Notifications") {
+                        HStack {
+                            Text("Permission")
+                                .foregroundColor(ShmandelColors.onBackground)
+                            Spacer()
+                            Text(notifStatusLabel)
+                                .font(.system(size: 13))
+                                .foregroundColor(
+                                    notifStatus == .authorized ? ShmandelColors.accent : ShmandelColors.onSurfaceMuted
+                                )
+                        }
+
+                        if notifStatus == .notDetermined {
+                            Button("Enable Notifications") {
+                                Task {
+                                    _ = await NotificationManager.shared.requestAuthorization()
+                                    notifStatus = await NotificationManager.shared.authorizationStatus()
+                                }
+                            }
+                            .foregroundColor(ShmandelColors.accent)
+                        } else if notifStatus == .denied {
+                            Button("Open iOS Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    openURL(url)
+                                }
+                            }
+                            .foregroundColor(ShmandelColors.accent)
+                        }
+
+                        Toggle("Darkroom & Expiry Alerts", isOn: $notifDarkroom)
+                            .tint(ShmandelColors.accent)
+                            .foregroundColor(ShmandelColors.onBackground)
+                            .onChange(of: notifDarkroom) { val in
+                                ShmandelShared.notifDarkroomEnabled = val
+                            }
+
+                        Toggle("Forge & Quest Alerts", isOn: $notifForge)
+                            .tint(ShmandelColors.accent)
+                            .foregroundColor(ShmandelColors.onBackground)
+                            .onChange(of: notifForge) { val in
+                                ShmandelShared.notifForgeEnabled = val
+                            }
+
+                        Toggle("Crystallized Relic Alerts", isOn: $notifCodex)
+                            .tint(ShmandelColors.accent)
+                            .foregroundColor(ShmandelColors.onBackground)
+                            .onChange(of: notifCodex) { val in
+                                ShmandelShared.notifCodexEnabled = val
+                            }
+
+                        Button("Send Test Notification") {
+                            Task {
+                                let sent = await NotificationManager.shared.sendTestNotification()
+                                notifStatus = await NotificationManager.shared.authorizationStatus()
+                                notifFeedback = sent
+                                    ? "Scheduled — check banner in 1s."
+                                    : "Enable notification permission first."
+                            }
+                        }
+                        .foregroundColor(ShmandelColors.accent)
+
+                        if let notifFeedback {
+                            Text(notifFeedback)
+                                .font(.system(size: 12))
+                                .foregroundColor(ShmandelColors.onSurfaceMuted)
+                        }
+                    }
+                    .listRowBackground(ShmandelColors.surface)
                 }
                 .scrollContentBackground(.hidden)
+                .task {
+                    notifStatus = await NotificationManager.shared.authorizationStatus()
+                }
             }
             .navigationTitle("Server Settings")
             .navigationBarTitleDisplayMode(.inline)

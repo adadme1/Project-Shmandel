@@ -88,10 +88,14 @@ class RelicDTO(BaseModel):
     u1_thumb: Optional[str] = None
     u1_blur_thumb: Optional[str] = None
     u1_caption: Optional[str] = None
+    u1_audio: Optional[str] = None
+    u1_audio_duration_ms: Optional[int] = None
     u2_photo: Optional[str] = None
     u2_thumb: Optional[str] = None
     u2_blur_thumb: Optional[str] = None
     u2_caption: Optional[str] = None
+    u2_audio: Optional[str] = None
+    u2_audio_duration_ms: Optional[int] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
     expires_at: datetime
@@ -120,10 +124,14 @@ def to_relic_dto(relic: Relic, viewer_id: str) -> RelicDTO:
         u1_thumb=None if (hide_partner and not is_u1) else relic.u1_thumb,
         u1_blur_thumb=None if (hide_partner and not is_u1) else relic.u1_blur_thumb,
         u1_caption=None if (hide_partner and not is_u1) else relic.u1_caption,
+        u1_audio=None if (hide_partner and not is_u1) else relic.u1_audio,
+        u1_audio_duration_ms=None if (hide_partner and not is_u1) else relic.u1_audio_duration_ms,
         u2_photo=None if (hide_partner and is_u1) else relic.u2_photo,
         u2_thumb=None if (hide_partner and is_u1) else relic.u2_thumb,
         u2_blur_thumb=None if (hide_partner and is_u1) else relic.u2_blur_thumb,
         u2_caption=None if (hide_partner and is_u1) else relic.u2_caption,
+        u2_audio=None if (hide_partner and is_u1) else relic.u2_audio,
+        u2_audio_duration_ms=None if (hide_partner and is_u1) else relic.u2_audio_duration_ms,
         lat=relic.lat,
         lng=relic.lng,
         expires_at=relic.expires_at,

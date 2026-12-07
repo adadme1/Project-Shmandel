@@ -63,8 +63,11 @@ import com.shmandel.app.core.theme.RedRoomSilkVeilOverlay
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.WaxSealBadge
 import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.feature.darkroom.VoiceNotePlayer
+import com.shmandel.app.feature.darkroom.VoiceNotePlayerPill
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -102,6 +105,11 @@ fun RelicCardDeck(
     isSpicy: Boolean = false,
     caption1: String? = null,
     caption2: String? = null,
+    audio1Filename: String? = null,
+    audio1DurationMs: Int? = null,
+    audio2Filename: String? = null,
+    audio2DurationMs: Int? = null,
+    onFetchAudio: (suspend (String) -> File?)? = null,
     dateText: String? = null,
     maxHeight: Dp = 380.dp,
     allowSwipe: Boolean = true,
@@ -564,6 +572,20 @@ fun RelicCardDeck(
                         }
                     }
                 }
+            }
+
+            val activeAudioFilename = if (frontIndex == 0) audio1Filename else audio2Filename
+            val activeAudioDurationMs = if (frontIndex == 0) audio1DurationMs else audio2DurationMs
+            if (!activeAudioFilename.isNullOrBlank() && onFetchAudio != null) {
+                VoiceNotePlayerPill(
+                    playbackKey = "$relicKey-half-$frontIndex",
+                    audioFilename = activeAudioFilename,
+                    durationMs = activeAudioDurationMs,
+                    isSpicy = isSpicy,
+                    revealed = !isSpicy || (interactiveReveal && effectiveRevealed),
+                    onFetchAudio = onFetchAudio,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
             }
         }
     }

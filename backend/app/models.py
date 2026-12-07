@@ -122,10 +122,14 @@ class Relic(SQLModel, table=True):
     u1_thumb: Optional[str] = None
     u1_blur_thumb: Optional[str] = None
     u1_caption: Optional[str] = None
+    u1_audio: Optional[str] = None
+    u1_audio_duration_ms: Optional[int] = None
     u2_photo: Optional[str] = None
     u2_thumb: Optional[str] = None
     u2_blur_thumb: Optional[str] = None
     u2_caption: Optional[str] = None
+    u2_audio: Optional[str] = None
+    u2_audio_duration_ms: Optional[int] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
     expires_at: datetime

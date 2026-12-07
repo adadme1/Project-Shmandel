@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,14 @@ fun CaptureScreen(
         mutableStateOf(!lockedSpicy && hasLocationPermission(context))
     }
     var didAutoOpen by remember { mutableStateOf(false) }
+    val voiceRecorder = remember { VoiceNoteRecorder(context) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceRecorder.release()
+            VoiceNotePlayer.stop()
+        }
+    }
 
     LaunchedEffect(lockedSpicy) {
         if (lockedSpicy) {
@@ -218,7 +227,11 @@ fun CaptureScreen(
                         )
                     }
                     LiquidGlass(
-                        modifier = Modifier.liquidClickable(enabled = !uploading, onClick = onCancel),
+                        modifier = Modifier.liquidClickable(enabled = !uploading, onClick = {
+                            voiceRecorder.release()
+                            VoiceNotePlayer.stop()
+                            onCancel()
+                        }),
                         shape = RoundedCornerShape(999.dp),
                         tintAlpha = 0.88f,
                     ) {
@@ -417,6 +430,13 @@ fun CaptureScreen(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
+                VoiceNoteRecorderCard(
+                    recorder = voiceRecorder,
+                    isSpicy = isSpicy,
+                    enabled = !uploading,
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -559,9 +579,10 @@ fun CaptureScreen(
                         .height(52.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(ctaBrush)
-                        .liquidClickable(enabled = canUpload) {
+                        .liquidClickable(enabled = canUpload && !voiceRecorder.isRecording) {
                             focusManager.clearFocus()
                             val file = capturedFile ?: return@liquidClickable
+                            VoiceNotePlayer.stop()
                             uploading = true
                             errorMsg = null
                             scope.launch {
@@ -576,8 +597,11 @@ fun CaptureScreen(
                                         lat = coord?.first,
                                         lng = coord?.second,
                                         isSpicy = isSpicy,
+                                        audioFile = voiceRecorder.recordedFile,
+                                        audioDurationMs = voiceRecorder.recordedFile?.let { voiceRecorder.recordedDurationMs },
                                     )
                                 }.onSuccess {
+                                    voiceRecorder.clear()
                                     uploading = false
                                     onDone()
                                 }.onFailure { err ->

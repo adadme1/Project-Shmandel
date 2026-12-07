@@ -58,6 +58,9 @@ import com.shmandel.app.core.theme.SatinPolaroidFrame
 import com.shmandel.app.core.theme.SectionEyebrow
 import com.shmandel.app.core.theme.ShmandelColors
 import com.shmandel.app.core.theme.liquidClickable
+import com.shmandel.app.feature.darkroom.VoiceNotePlayer
+import com.shmandel.app.feature.darkroom.VoiceNotePlayerPill
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,6 +70,7 @@ fun RelicDetailDialog(
     relic: RelicEntity,
     mediaUrl: (String?) -> String?,
     fullPhotoUrl: (String?) -> String?,
+    onFetchAudio: (suspend (String) -> File?)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -101,6 +105,7 @@ fun RelicDetailDialog(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             RedRoomHaptics.stopHoldHeartbeat()
+            VoiceNotePlayer.stop()
         }
     }
 
@@ -201,6 +206,11 @@ fun RelicDetailDialog(
                         isSpicy = true,
                         caption1 = relic.u1Caption,
                         caption2 = relic.u2Caption,
+                        audio1Filename = relic.u1Audio,
+                        audio1DurationMs = relic.u1AudioDurationMs,
+                        audio2Filename = relic.u2Audio,
+                        audio2DurationMs = relic.u2AudioDurationMs,
+                        onFetchAudio = onFetchAudio,
                         dateText = dateLabel,
                         maxHeight = deckMaxHeight,
                         allowSwipe = true,
@@ -354,36 +364,62 @@ fun RelicDetailDialog(
                                 .verticalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SatinPolaroidFrame(
-                                caption = relic.u1Caption,
-                                dateText = dateLabel,
-                                badgeText = "Half I",
-                                isSpicy = false,
+                            Column(
                                 modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                AsyncImage(
-                                    model = frame1Url,
-                                    contentDescription = "Half I",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(220.dp),
+                                SatinPolaroidFrame(
+                                    caption = relic.u1Caption,
+                                    dateText = dateLabel,
+                                    badgeText = "Half I",
+                                    isSpicy = false,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    AsyncImage(
+                                        model = frame1Url,
+                                        contentDescription = "Half I",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(220.dp),
+                                    )
+                                }
+                                VoiceNotePlayerPill(
+                                    playbackKey = "${relic.id}-diptych-0",
+                                    audioFilename = relic.u1Audio,
+                                    durationMs = relic.u1AudioDurationMs,
+                                    isSpicy = false,
+                                    revealed = true,
+                                    onFetchAudio = onFetchAudio,
                                 )
                             }
-                            SatinPolaroidFrame(
-                                caption = relic.u2Caption,
-                                dateText = dateLabel,
-                                badgeText = "Half II",
-                                isSpicy = false,
+                            Column(
                                 modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                AsyncImage(
-                                    model = frame2Url,
-                                    contentDescription = "Half II",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(220.dp),
+                                SatinPolaroidFrame(
+                                    caption = relic.u2Caption,
+                                    dateText = dateLabel,
+                                    badgeText = "Half II",
+                                    isSpicy = false,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    AsyncImage(
+                                        model = frame2Url,
+                                        contentDescription = "Half II",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(220.dp),
+                                    )
+                                }
+                                VoiceNotePlayerPill(
+                                    playbackKey = "${relic.id}-diptych-1",
+                                    audioFilename = relic.u2Audio,
+                                    durationMs = relic.u2AudioDurationMs,
+                                    isSpicy = false,
+                                    revealed = true,
+                                    onFetchAudio = onFetchAudio,
                                 )
                             }
                         }
@@ -395,6 +431,11 @@ fun RelicDetailDialog(
                             isSpicy = false,
                             caption1 = relic.u1Caption,
                             caption2 = relic.u2Caption,
+                            audio1Filename = relic.u1Audio,
+                            audio1DurationMs = relic.u1AudioDurationMs,
+                            audio2Filename = relic.u2Audio,
+                            audio2DurationMs = relic.u2AudioDurationMs,
+                            onFetchAudio = onFetchAudio,
                             dateText = dateLabel,
                             maxHeight = deckMaxHeight,
                             allowSwipe = true,

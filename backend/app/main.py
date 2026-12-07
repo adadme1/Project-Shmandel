@@ -58,6 +58,84 @@ from app.schemas import (
 from app.webpush import WebPushSender
 
 
+MAX_AUDIO_BYTES = 5 * 1024 * 1024
+MAX_AUDIO_DURATION_MS = 60_000
+
+_AUDIO_EXT_MIME = {
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+    ".webm": "audio/webm",
+}
+
+
+def _media_type_for_filename(filename: str) -> str:
+    return _AUDIO_EXT_MIME.get(Path(filename).suffix.lower(), "image/jpeg")
+
+
+def _normalize_audio_duration_ms(duration_ms: Optional[int]) -> Optional[int]:
+    if duration_ms is None:
+        return None
+    return max(0, min(MAX_AUDIO_DURATION_MS, int(duration_ms)))
+
+
+def _has_valid_audio_header(raw_bytes: bytes, ext: str) -> bool:
+    if len(raw_bytes) < 4:
+        return False
+    if ext in (".m4a", ".mp4"):
+        return b"ftyp" in raw_bytes[:32]
+    if ext == ".aac":
+        return raw_bytes[:2] in (b"\xff\xf1", b"\xff\xf9") or raw_bytes.startswith(b"ADIF")
+    if ext == ".mp3":
+        return raw_bytes.startswith(b"ID3") or (raw_bytes[0] == 0xFF and (raw_bytes[1] & 0xE0) == 0xE0)
+    if ext == ".ogg":
+        return raw_bytes.startswith(b"OggS")
+    if ext == ".wav":
+        return raw_bytes.startswith(b"RIFF")
+    if ext == ".webm":
+        return raw_bytes.startswith(b"\x1a\x45\xdf\xa3")
+    return False
+
+
+def _save_voice_note(
+    raw_bytes: bytes,
+    filename: Optional[str],
+    content_type: Optional[str],
+    media_dir: Path,
+) -> str:
+    if not raw_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty audio file")
+    if len(raw_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Audio file exceeds 5 MB limit")
+
+    ext = Path(filename or "").suffix.lower()
+    ct = (content_type or "").split(";", 1)[0].strip().lower()
+    if ext not in _AUDIO_EXT_MIME:
+        if ct in ("audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac"):
+            ext = ".m4a"
+        elif ct == "audio/mpeg":
+            ext = ".mp3"
+        elif ct == "audio/ogg":
+            ext = ".ogg"
+        elif ct in ("audio/wav", "audio/x-wav"):
+            ext = ".wav"
+        elif ct == "audio/webm":
+            ext = ".webm"
+        else:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported audio format")
+
+    if not _has_valid_audio_header(raw_bytes, ext):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid audio file")
+
+    media_dir.mkdir(parents=True, exist_ok=True)
+    audio_name = f"{uuid4()}_voice{ext}"
+    (media_dir / audio_name).write_bytes(raw_bytes)
+    return audio_name
+
+
 def _as_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
@@ -535,6 +613,8 @@ async def upload_relic(
     lat: Optional[float] = Form(None),
     lng: Optional[float] = Form(None),
     is_spicy: bool = Form(False),
+    audio: Optional[UploadFile] = File(None),
+    audio_duration_ms: Optional[int] = Form(None),
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> RelicDTO:
@@ -545,6 +625,14 @@ async def upload_relic(
     fcm: FcmSender = request.app.state.fcm
     web_push: WebPushSender = request.app.state.web_push
     partner = session.get(User, _partner_id(user.id))
+
+    audio_name: Optional[str] = None
+    norm_duration_ms: Optional[int] = None
+    if audio is not None:
+        audio_raw = await audio.read()
+        if audio_raw:
+            audio_name = _save_voice_note(audio_raw, audio.filename, audio.content_type, media_dir)
+            norm_duration_ms = _normalize_audio_duration_ms(audio_duration_ms)
 
     if relic_id is None:
         spicy = bool(is_spicy)
@@ -565,6 +653,7 @@ async def upload_relic(
                 blur_name,
                 caption,
             )
+            relic.u1_audio, relic.u1_audio_duration_ms = audio_name, norm_duration_ms
         else:
             relic.u2_photo, relic.u2_thumb, relic.u2_blur_thumb, relic.u2_caption = (
                 photo_name,
@@ -572,6 +661,7 @@ async def upload_relic(
                 blur_name,
                 caption,
             )
+            relic.u2_audio, relic.u2_audio_duration_ms = audio_name, norm_duration_ms
         session.add(relic)
         session.commit()
         session.refresh(relic)
@@ -631,6 +721,7 @@ async def upload_relic(
             blur_name,
             caption,
         )
+        relic.u1_audio, relic.u1_audio_duration_ms = audio_name, norm_duration_ms
     else:
         relic.u2_photo, relic.u2_thumb, relic.u2_blur_thumb, relic.u2_caption = (
             photo_name,
@@ -638,6 +729,7 @@ async def upload_relic(
             blur_name,
             caption,
         )
+        relic.u2_audio, relic.u2_audio_duration_ms = audio_name, norm_duration_ms
 
     if effective_spicy:
         relic.is_spicy = True
@@ -714,12 +806,14 @@ def get_media(
             Relic.u2_photo == filename,
             Relic.u2_thumb == filename,
             Relic.u2_blur_thumb == filename,
+            Relic.u2_audio == filename,
         )
     else:
         partner_match = or_(
             Relic.u1_photo == filename,
             Relic.u1_thumb == filename,
             Relic.u1_blur_thumb == filename,
+            Relic.u1_audio == filename,
         )
 
     locked = session.exec(
@@ -732,7 +826,7 @@ def get_media(
     if not file_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
 
-    return FileResponse(file_path, media_type="image/jpeg")
+    return FileResponse(file_path, media_type=_media_type_for_filename(filename))
 
 
 @router.get("/web-push/vapid-public-key", response_model=VapidPublicKeyResponse)

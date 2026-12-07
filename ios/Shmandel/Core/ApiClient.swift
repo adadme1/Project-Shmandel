@@ -121,7 +121,9 @@ final class ApiClient {
         lat: Double?,
         lng: Double?,
         jpegData: Data,
-        isSpicy: Bool = false
+        isSpicy: Bool = false,
+        audioData: Data? = nil,
+        audioDurationMs: Int? = nil
     ) async throws -> RelicDTO {
         let boundary = "Boundary-\(UUID().uuidString)"
         var body = Data()
@@ -138,12 +140,23 @@ final class ApiClient {
         appendField("is_spicy", isSpicy ? "true" : "false")
         if let lat { appendField("lat", String(lat)) }
         if let lng { appendField("lng", String(lng)) }
+        if let audioDurationMs { appendField("audio_duration_ms", String(audioDurationMs)) }
 
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\n".data(using: .utf8)!)
         body.append("Content-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
         body.append(jpegData)
-        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        body.append("\r\n".data(using: .utf8)!)
+
+        if let audioData, !audioData.isEmpty {
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"audio\"; filename=\"voice.m4a\"\r\n".data(using: .utf8)!)
+            body.append("Content-Type: audio/mp4\r\n\r\n".data(using: .utf8)!)
+            body.append(audioData)
+            body.append("\r\n".data(using: .utf8)!)
+        }
+
+        body.append("--\(boundary)--\r\n".data(using: .utf8)!)
 
         let req = try makeRequest(
             path: "api/v1/relics/upload",
@@ -208,5 +221,10 @@ final class ApiClient {
     func loadImage(filename: String?) async -> UIImage? {
         guard let data = await loadImageData(filename: filename) else { return nil }
         return UIImage(data: data)
+    }
+
+    func loadAudioData(filename: String?, timeout: TimeInterval = 20) async -> Data? {
+        guard let filename, !filename.isEmpty else { return nil }
+        return await loadImageData(filename: filename, timeout: timeout)
     }
 }

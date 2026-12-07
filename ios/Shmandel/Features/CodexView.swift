@@ -554,6 +554,10 @@ private struct CrystallizedRelicDeckHero: View {
                     isSpicy: true,
                     caption1: relic.u1Caption,
                     caption2: relic.u2Caption,
+                    audio1Filename: relic.u1Audio,
+                    audio1DurationMs: relic.u1AudioDurationMs,
+                    audio2Filename: relic.u2Audio,
+                    audio2DurationMs: relic.u2AudioDurationMs,
                     dateText: formattedDate,
                     spotName: nil,
                     api: api,
@@ -588,6 +592,10 @@ private struct CrystallizedRelicDeckHero: View {
                     isSpicy: false,
                     caption1: relic.u1Caption,
                     caption2: relic.u2Caption,
+                    audio1Filename: relic.u1Audio,
+                    audio1DurationMs: relic.u1AudioDurationMs,
+                    audio2Filename: relic.u2Audio,
+                    audio2DurationMs: relic.u2AudioDurationMs,
                     dateText: formattedDate,
                     spotName: spotName,
                     api: api,
@@ -851,10 +859,12 @@ struct RelicDetailSheet: View {
         .onChange(of: scenePhase) { phase in
             if phase != .active {
                 endReveal()
+                VoiceNotePlayer.shared.stop()
             }
         }
         .onDisappear {
             endReveal()
+            VoiceNotePlayer.shared.stop()
         }
     }
 
@@ -902,28 +912,48 @@ struct RelicDetailSheet: View {
     private var diptychContent: some View {
         ScrollView {
             HStack(alignment: .top, spacing: 10) {
-                SatinPolaroidFrame(
-                    caption: relic.u1Caption,
-                    dateText: formattedDate,
-                    spotName: spotName,
-                    badgeText: "Half I",
-                    isSpicy: false
-                ) {
-                    AuthenticatedImage(filename: relic.u1Photo ?? relic.u1Thumb, api: api)
-                        .frame(height: 250)
-                        .clipped()
+                VStack(spacing: 8) {
+                    SatinPolaroidFrame(
+                        caption: relic.u1Caption,
+                        dateText: formattedDate,
+                        spotName: spotName,
+                        badgeText: "Half I",
+                        isSpicy: false
+                    ) {
+                        AuthenticatedImage(filename: relic.u1Photo ?? relic.u1Thumb, api: api)
+                            .frame(height: 250)
+                            .clipped()
+                    }
+                    VoiceNotePlayerPill(
+                        playbackKey: "\(relic.id)-diptych-0",
+                        audioFilename: relic.u1Audio,
+                        durationMs: relic.u1AudioDurationMs,
+                        isSpicy: false,
+                        revealed: true,
+                        api: api
+                    )
                 }
 
-                SatinPolaroidFrame(
-                    caption: relic.u2Caption,
-                    dateText: formattedDate,
-                    spotName: spotName,
-                    badgeText: "Half II",
-                    isSpicy: false
-                ) {
-                    AuthenticatedImage(filename: relic.u2Photo ?? relic.u2Thumb, api: api)
-                        .frame(height: 250)
-                        .clipped()
+                VStack(spacing: 8) {
+                    SatinPolaroidFrame(
+                        caption: relic.u2Caption,
+                        dateText: formattedDate,
+                        spotName: spotName,
+                        badgeText: "Half II",
+                        isSpicy: false
+                    ) {
+                        AuthenticatedImage(filename: relic.u2Photo ?? relic.u2Thumb, api: api)
+                            .frame(height: 250)
+                            .clipped()
+                    }
+                    VoiceNotePlayerPill(
+                        playbackKey: "\(relic.id)-diptych-1",
+                        audioFilename: relic.u2Audio,
+                        durationMs: relic.u2AudioDurationMs,
+                        isSpicy: false,
+                        revealed: true,
+                        api: api
+                    )
                 }
             }
             .padding(.horizontal, 14)
@@ -944,6 +974,10 @@ struct RelicDetailSheet: View {
                     isSpicy: relic.spicy,
                     caption1: relic.u1Caption,
                     caption2: relic.u2Caption,
+                    audio1Filename: relic.u1Audio,
+                    audio1DurationMs: relic.u1AudioDurationMs,
+                    audio2Filename: relic.u2Audio,
+                    audio2DurationMs: relic.u2AudioDurationMs,
                     dateText: formattedDate,
                     spotName: relic.spicy ? nil : spotName,
                     api: api,

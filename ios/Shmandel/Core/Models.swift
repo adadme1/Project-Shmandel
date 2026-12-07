@@ -59,6 +59,10 @@ struct RelicDTO: Codable, Identifiable, Equatable {
     let isSpicy: Bool?
     let u1BlurThumb: String?
     let u2BlurThumb: String?
+    let u1Audio: String?
+    let u1AudioDurationMs: Int?
+    let u2Audio: String?
+    let u2AudioDurationMs: Int?
 
     var spicy: Bool { isSpicy ?? false }
 
@@ -80,6 +84,10 @@ struct RelicDTO: Codable, Identifiable, Equatable {
         case isSpicy = "is_spicy"
         case u1BlurThumb = "u1_blur_thumb"
         case u2BlurThumb = "u2_blur_thumb"
+        case u1Audio = "u1_audio"
+        case u1AudioDurationMs = "u1_audio_duration_ms"
+        case u2Audio = "u2_audio"
+        case u2AudioDurationMs = "u2_audio_duration_ms"
     }
 
     func mySubmitted(currentUserId: String?) -> Bool {

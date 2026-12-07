@@ -20,7 +20,7 @@ Lean 2-user private Android + FastAPI/SQLite app: **Draft -> Develop -> Crystall
 - **`draft_sessions`**: `id` (uuid str PK), `status` (`DraftStatus`), `fog_of_war` (bool), `filters_u1_json` (str), `filters_u2_json` (str), `u1_locked` (bool), `u2_locked` (bool), `matched_spot_id` (str FK `spots.id` nullable), `created_at` (datetime)
 - **`votes`**: `id` (uuid str PK), `session_id` (str FK `draft_sessions.id`), `user_id` (str FK `users.id`), `spot_id` (str FK `spots.id`), `vote` (`VoteType`), `UNIQUE(session_id, user_id, spot_id)`
 - **`quests`**: `id` (uuid str PK), `session_id` (str FK `draft_sessions.id` nullable), `spot_id` (str FK `spots.id`), `title` (str), `status` (`QuestStatus`), `fog_of_war` (bool), `waypoints_json` (str: `[{seq, title, clue, lat, lng}]`), `current_step` (int default 0), `created_at` (datetime), `completed_at` (datetime nullable)
-- **`relics`**: `id` (uuid str PK), `quest_id` (str FK `quests.id` nullable), `spot_id` (str FK `spots.id` nullable), `status` (`RelicStatus`), `initiator_id` (str FK `users.id`), `is_spicy` (bool default false), `u1_photo` (str nullable), `u1_thumb` (str nullable), `u1_blur_thumb` (str nullable), `u1_caption` (str nullable), `u2_photo` (str nullable), `u2_thumb` (str nullable), `u2_blur_thumb` (str nullable), `u2_caption` (str nullable), `lat` (float nullable), `lng` (float nullable), `expires_at` (datetime), `crystallized_at` (datetime nullable), `created_at` (datetime)
+- **`relics`**: `id` (uuid str PK), `quest_id` (str FK `quests.id` nullable), `spot_id` (str FK `spots.id` nullable), `status` (`RelicStatus`), `initiator_id` (str FK `users.id`), `is_spicy` (bool default false), `u1_photo` (str nullable), `u1_thumb` (str nullable), `u1_blur_thumb` (str nullable), `u1_caption` (str nullable), `u1_audio` (str nullable), `u1_audio_duration_ms` (int nullable), `u2_photo` (str nullable), `u2_thumb` (str nullable), `u2_blur_thumb` (str nullable), `u2_caption` (str nullable), `u2_audio` (str nullable), `u2_audio_duration_ms` (int nullable), `lat` (float nullable), `lng` (float nullable), `expires_at` (datetime), `crystallized_at` (datetime nullable), `created_at` (datetime)
 
 ---
 
@@ -46,14 +46,14 @@ Lean 2-user private Android + FastAPI/SQLite app: **Draft -> Develop -> Crystall
 - `POST /quests/{id}/checkin` -> Req `{"lat": float, "lng": float}`. Verifies distance `< 150m` to `waypoints[current_step]`; increments `current_step` or completes quest -> `200 QuestDTO` (or `400` if `>= 150m`).
 
 ### Stage 2 & 3 — Darkroom & Codex
-- `GET /relics` -> `{"items": [RelicDTO]}` (if `status == DEVELOPING`, partner's `photo`/`thumb`/`blur_thumb`/`caption` are `null`; `is_spicy` and `partner_submitted` bools are always returned)
-- `POST /relics/upload` (`multipart/form-data`: `relic_id` optional, `quest_id` optional, `caption`, `lat` optional, `lng` optional, `is_spicy` bool default `false`, `file` JPEG):
-  - Saves file + `<=400x400px` JPEG thumb on disk.
+- `GET /relics` -> `{"items": [RelicDTO]}` (if `status == DEVELOPING`, partner's `photo`/`thumb`/`blur_thumb`/`caption`/`audio`/`audio_duration_ms` are `null`; `is_spicy` and `partner_submitted` bools are always returned)
+- `POST /relics/upload` (`multipart/form-data`: `relic_id` optional, `quest_id` optional, `caption`, `lat` optional, `lng` optional, `is_spicy` bool default `false`, `file` JPEG, `audio` optional M4A/AAC <= 5 MB, `audio_duration_ms` optional int `0..60000`):
+  - Saves file + `<=400x400px` JPEG thumb on disk, and optional `*_voice.m4a` audio file when `audio` is provided.
   - When `is_spicy` is true (or replying to a spicy developing relic, which auto-matches spice): generates server-side `*_blur.jpg` (`u1_blur_thumb`/`u2_blur_thumb`), strips GPS (`lat=null, lng=null`), and retroactively generates `*_blur.jpg` for the initiator if a responder upgrades a normal developing relic to spicy. 24h expiry is unchanged.
   - First upload: creates `DEVELOPING` relic (`expires_at = now + 24h`), sends FCM `RELIC_UNEXPOSED` + Web Push alert to partner.
   - Second upload: sets `CRYSTALLIZED`, sends FCM `RELIC_CRYSTALLIZED` + Web Push alert to both.
   - Res `201`: `RelicDTO`
-- `GET /media/{filename}` -> Streams file; returns `423 Locked` if file (`photo`, `thumb`, or `blur_thumb`) belongs to partner's unexposed `DEVELOPING` relic.
+- `GET /media/{filename}` -> Streams file (`audio/mp4`, etc. for voice notes; `image/jpeg` for images); returns `423 Locked` if file (`photo`, `thumb`, `blur_thumb`, or `audio`) belongs to partner's unexposed `DEVELOPING` relic.
 
 ### FCM Data-Only Payloads (`android.priority = "high"`, no `notification` key)
 | `type` | Keys | Target |
@@ -86,7 +86,7 @@ com.shmandel.app/
 ### Room Entities (Offline-First)
 - `SpotEntity` (`id`, `title`, `category`, `environment`, `budget`, `vibe`, `lat`, `lng`)
 - `QuestEntity` (`id`, `title`, `status`, `fogOfWar`, `waypointsJson`, `currentStep`)
-- `RelicEntity` (`id`, `questId`, `status`, `u1Thumb`, `u1Caption`, `u2Thumb`, `u2Caption`, `lat`, `lng`, `partnerSubmitted`, `mySubmitted`, `expiresAtEpochMs`, `crystallizedAtEpochMs`)
+- `RelicEntity` (`id`, `questId`, `status`, `u1Thumb`, `u1Caption`, `u1Audio`, `u1AudioDurationMs`, `u2Thumb`, `u2Caption`, `u2Audio`, `u2AudioDurationMs`, `lat`, `lng`, `partnerSubmitted`, `mySubmitted`, `expiresAtEpochMs`, `crystallizedAtEpochMs`, `isSpicy`, `u1BlurThumb`, `u2BlurThumb`)
 
 ### Single Adaptive Glance Widget (`ShmandelWidget`, 4x2) — 3 Priority States
 1. **Priority 1 (`UNEXPOSED_PENDING`):** Active `DEVELOPING` relic where partner uploaded & caller has NOT -> shows blurred prompt `"Partner snapped a moment"` -> tap deep-links to `TakePicture` capture.

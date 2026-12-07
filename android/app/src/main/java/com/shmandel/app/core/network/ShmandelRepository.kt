@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.shmandel.app.BuildConfig
+import com.shmandel.app.ShmandelApp
 import com.shmandel.app.core.db.AppDatabase
 import com.shmandel.app.core.db.QuestEntity
 import com.shmandel.app.core.db.RelicEntity
@@ -11,14 +12,17 @@ import com.shmandel.app.core.db.SpotEntity
 import com.shmandel.app.core.fcm.ShmandelNotifications
 import com.shmandel.app.widget.ShmandelWidgetState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
@@ -319,6 +323,26 @@ class ShmandelRepository(
         ShmandelNotifications.reconcileDarkroomReminders(context, relics)
     }
 
+    suspend fun fetchAudioToCache(filename: String): File? = withContext(Dispatchers.IO) {
+        val safeName = File(filename).name
+        if (safeName.isBlank()) return@withContext null
+        val cacheDir = File(context.cacheDir, "voice_cache").apply { mkdirs() }
+        val target = File(cacheDir, safeName)
+        if (target.isFile && target.length() > 0L) return@withContext target
+        val url = mediaUrl(safeName) ?: return@withContext null
+        val client = (context.applicationContext as? ShmandelApp)?.okHttpClient ?: return@withContext null
+        val req = Request.Builder().url(url).get().build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                val bytes = resp.body?.bytes() ?: return@runCatching null
+                if (bytes.isEmpty()) return@runCatching null
+                target.writeBytes(bytes)
+                target
+            }
+        }.getOrNull()
+    }
+
     suspend fun uploadRelic(
         jpegFile: File,
         caption: String,
@@ -327,6 +351,8 @@ class ShmandelRepository(
         lat: Double? = null,
         lng: Double? = null,
         isSpicy: Boolean = false,
+        audioFile: File? = null,
+        audioDurationMs: Int? = null,
     ): RelicEntity {
         val textPlain = "text/plain".toMediaType()
         val imageJpeg = "image/jpeg".toMediaType()
@@ -335,6 +361,13 @@ class ShmandelRepository(
             filename = jpegFile.name,
             body = jpegFile.asRequestBody(imageJpeg),
         )
+        val audioPart = audioFile?.takeIf { it.isFile && it.length() > 0L }?.let { f ->
+            MultipartBody.Part.createFormData(
+                name = "audio",
+                filename = f.name,
+                body = f.asRequestBody("audio/mp4".toMediaType()),
+            )
+        }
         val dto = api.uploadRelic(
             relicId = relicId?.toRequestBody(textPlain),
             questId = questId?.toRequestBody(textPlain),
@@ -342,7 +375,9 @@ class ShmandelRepository(
             lat = lat?.toString()?.toRequestBody(textPlain),
             lng = lng?.toString()?.toRequestBody(textPlain),
             isSpicy = (if (isSpicy) "true" else "false").toRequestBody(textPlain),
+            audioDurationMs = audioDurationMs?.toString()?.toRequestBody(textPlain),
             file = filePart,
+            audio = audioPart,
         )
         val entity = dto.toEntity(currentUserId)
         if (entity.status == "CRYSTALLIZED") {

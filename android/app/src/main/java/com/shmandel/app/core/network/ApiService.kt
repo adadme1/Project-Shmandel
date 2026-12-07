@@ -36,7 +36,9 @@ interface ApiService {
         @Part("lat") lat: RequestBody? = null,
         @Part("lng") lng: RequestBody? = null,
         @Part("is_spicy") isSpicy: RequestBody? = null,
+        @Part("audio_duration_ms") audioDurationMs: RequestBody? = null,
         @Part file: MultipartBody.Part,
+        @Part audio: MultipartBody.Part? = null,
     ): RelicDto
 
     @POST("api/v1/drafts/active")

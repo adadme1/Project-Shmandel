@@ -307,6 +307,7 @@ struct CaptureView: View {
     @State private var showCamera = false
     @State private var showPhotoPicker = false
     @State private var didAutoOpen = false
+    @StateObject private var voiceRecorder = VoiceNoteRecorder()
     @FocusState private var captionFocused: Bool
 
     private var effectiveLockedSpicy: Bool {
@@ -518,6 +519,13 @@ struct CaptureView: View {
                                             )
                                     )
 
+                                VoiceNoteRecorderCard(
+                                    recorder: voiceRecorder,
+                                    isSpicy: isSpicy,
+                                    disabled: uploading
+                                )
+                                .padding(.top, 4)
+
                                 if isSpicy {
                                     HStack(spacing: 8) {
                                         Image(systemName: "location.slash.fill")
@@ -551,7 +559,7 @@ struct CaptureView: View {
                                     ? (relicId != nil ? "Unveil Red Room Pair" : "Seal in Red Room")
                                     : (relicId != nil ? "Expose Keepsake Pair" : "Seal Keepsake")),
                             icon: isSpicy ? "flame.fill" : "heart.fill",
-                            disabled: capturedImage == nil || uploading,
+                            disabled: capturedImage == nil || uploading || voiceRecorder.isRecording,
                             spicy: isSpicy
                         ) {
                             captionFocused = false
@@ -572,6 +580,7 @@ struct CaptureView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") {
                         captionFocused = false
+                        voiceRecorder.clear()
                         onCancel()
                     }
                     .foregroundColor(ShmandelColors.champagneRose)
@@ -599,6 +608,10 @@ struct CaptureView: View {
                         showPhotoPicker = true
                     }
                 }
+            }
+            .onDisappear {
+                voiceRecorder.stop()
+                VoiceNotePlayer.shared.stop()
             }
             .onChange(of: store.relics) { _ in
                 syncLockedSpicyIfNeeded()
@@ -658,6 +671,10 @@ struct CaptureView: View {
             lng = coord.longitude
         }
 
+        VoiceNotePlayer.shared.stop()
+        let audioData = voiceRecorder.recordedData()
+        let audioDurationMs = audioData != nil ? voiceRecorder.recordedDurationMs : nil
+
         do {
             _ = try await store.api.uploadRelic(
                 relicId: relicId,
@@ -666,8 +683,11 @@ struct CaptureView: View {
                 lat: lat,
                 lng: lng,
                 jpegData: jpeg,
-                isSpicy: isSpicy
+                isSpicy: isSpicy,
+                audioData: audioData,
+                audioDurationMs: audioDurationMs
             )
+            voiceRecorder.clear()
             await store.syncAll()
             onDone()
         } catch {

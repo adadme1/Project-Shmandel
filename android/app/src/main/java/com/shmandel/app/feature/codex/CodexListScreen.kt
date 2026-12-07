@@ -528,6 +528,7 @@ fun CodexListScreen(
                             onFrontIndexChanged = { spotlightHalf = it },
                             mediaUrl = mediaUrl,
                             fullPhotoUrl = fullPhotoUrl,
+                            onFetchAudio = repository?.let { repo -> { fn -> repo.fetchAudioToCache(fn) } },
                             onOpenDetail = { onSelectRelic(featured) },
                         )
                     }
@@ -681,6 +682,7 @@ private fun SpotlightHeroCard(
     onFrontIndexChanged: (Int) -> Unit,
     mediaUrl: (String?) -> String?,
     fullPhotoUrl: (String?) -> String?,
+    onFetchAudio: (suspend (String) -> java.io.File?)? = null,
     onOpenDetail: () -> Unit,
 ) {
     val dateLabel = remember(relic.id, relic.crystallizedAtEpochMs, relic.expiresAtEpochMs) {
@@ -702,6 +704,11 @@ private fun SpotlightHeroCard(
                     isSpicy = true,
                     caption1 = relic.u1Caption,
                     caption2 = relic.u2Caption,
+                    audio1Filename = relic.u1Audio,
+                    audio1DurationMs = relic.u1AudioDurationMs,
+                    audio2Filename = relic.u2Audio,
+                    audio2DurationMs = relic.u2AudioDurationMs,
+                    onFetchAudio = onFetchAudio,
                     dateText = dateLabel,
                     maxHeight = 360.dp,
                     allowSwipe = false,
@@ -717,6 +724,11 @@ private fun SpotlightHeroCard(
                     isSpicy = false,
                     caption1 = relic.u1Caption,
                     caption2 = relic.u2Caption,
+                    audio1Filename = relic.u1Audio,
+                    audio1DurationMs = relic.u1AudioDurationMs,
+                    audio2Filename = relic.u2Audio,
+                    audio2DurationMs = relic.u2AudioDurationMs,
+                    onFetchAudio = onFetchAudio,
                     dateText = dateLabel,
                     maxHeight = 380.dp,
                     allowSwipe = true,

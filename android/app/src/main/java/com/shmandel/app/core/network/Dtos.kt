@@ -68,6 +68,10 @@ data class RelicDto(
     @SerializedName("is_spicy") val isSpicy: Boolean = false,
     @SerializedName("u1_blur_thumb") val u1BlurThumb: String? = null,
     @SerializedName("u2_blur_thumb") val u2BlurThumb: String? = null,
+    @SerializedName("u1_audio") val u1Audio: String? = null,
+    @SerializedName("u1_audio_duration_ms") val u1AudioDurationMs: Int? = null,
+    @SerializedName("u2_audio") val u2Audio: String? = null,
+    @SerializedName("u2_audio_duration_ms") val u2AudioDurationMs: Int? = null,
 )
 
 data class RelicsResponse(
@@ -116,6 +120,10 @@ fun RelicDto.toEntity(currentUserId: String?): RelicEntity {
         isSpicy = isSpicy,
         u1BlurThumb = u1BlurThumb,
         u2BlurThumb = u2BlurThumb,
+        u1Audio = u1Audio,
+        u1AudioDurationMs = u1AudioDurationMs,
+        u2Audio = u2Audio,
+        u2AudioDurationMs = u2AudioDurationMs,
     )
 }
 

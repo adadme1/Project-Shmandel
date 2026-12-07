@@ -447,6 +447,7 @@ class MainActivity : ComponentActivity() {
                             relic = relic,
                             mediaUrl = repo::mediaUrl,
                             fullPhotoUrl = repo::fullPhotoUrl,
+                            onFetchAudio = repo::fetchAudioToCache,
                             onDismiss = { selectedRelic = null },
                         )
                     }

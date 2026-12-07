@@ -109,8 +109,12 @@ class ShmandelFcmService : FirebaseMessagingService() {
                                 expiresAtEpochMs = existing?.expiresAtEpochMs ?: System.currentTimeMillis(),
                                 crystallizedAtEpochMs = System.currentTimeMillis(),
                                 isSpicy = effectiveSpicy,
-                                u1BlurThumb = data["blur_thumb_u1"] ?: existing?.u1BlurThumb,
-                                u2BlurThumb = data["blur_thumb_u2"] ?: existing?.u2BlurThumb,
+                                u1BlurThumb = data["blur_u1"] ?: data["blur_thumb_u1"] ?: existing?.u1BlurThumb,
+                                u2BlurThumb = data["blur_u2"] ?: data["blur_thumb_u2"] ?: existing?.u2BlurThumb,
+                                u1Audio = existing?.u1Audio,
+                                u1AudioDurationMs = existing?.u1AudioDurationMs,
+                                u2Audio = existing?.u2Audio,
+                                u2AudioDurationMs = existing?.u2AudioDurationMs,
                             )
                         )
                         ShmandelWidgetState.updateAllWidgets(applicationContext)

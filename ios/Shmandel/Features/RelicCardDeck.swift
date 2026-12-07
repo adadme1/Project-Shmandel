@@ -42,6 +42,10 @@ struct RelicCardDeck: View {
     var isSpicy: Bool = false
     var caption1: String? = nil
     var caption2: String? = nil
+    var audio1Filename: String? = nil
+    var audio1DurationMs: Int? = nil
+    var audio2Filename: String? = nil
+    var audio2DurationMs: Int? = nil
     var dateText: String? = nil
     var spotName: String? = nil
     let api: ApiClient
@@ -165,6 +169,20 @@ struct RelicCardDeck: View {
                     .accessibilityLabel("Next half")
                     .accessibilityHint("Flips between partner and your photo")
                 }
+            }
+
+            let activeAudioFilename = (frontIndex == 0) ? audio1Filename : audio2Filename
+            let activeAudioDurationMs = (frontIndex == 0) ? audio1DurationMs : audio2DurationMs
+            if let activeAudioFilename, !activeAudioFilename.isEmpty {
+                VoiceNotePlayerPill(
+                    playbackKey: "\(relicId)-half-\(frontIndex)",
+                    audioFilename: activeAudioFilename,
+                    durationMs: activeAudioDurationMs,
+                    isSpicy: isSpicy,
+                    revealed: !isSpicy || (interactiveReveal && effectiveRevealed),
+                    api: api
+                )
+                .padding(.horizontal, 6)
             }
         }
         .onAppear {

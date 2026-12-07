@@ -21,4 +21,8 @@ data class RelicEntity(
     val isSpicy: Boolean = false,
     val u1BlurThumb: String? = null,
     val u2BlurThumb: String? = null,
+    val u1Audio: String? = null,
+    val u1AudioDurationMs: Int? = null,
+    val u2Audio: String? = null,
+    val u2AudioDurationMs: Int? = null,
 )

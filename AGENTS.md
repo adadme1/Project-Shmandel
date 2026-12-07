@@ -14,7 +14,7 @@
 ## Hard Technical Constraints
 - **Auth:** 2 pre-seeded users from env config with static Bearer tokens. No signup, OAuth, or password reset.
 - **Backend:** FastAPI + SQLite (SQLModel/SQLAlchemy, auto-create tables on startup, no Alembic) + local disk media + FCM HTTP v1 data pushes. **NO WebSockets.**
-- **Media Capture:** Native `ActivityResultContracts.TakePicture` only. **NO CameraX, NO audio recording.**
+- **Media Capture:** Native `ActivityResultContracts.TakePicture` only. **NO CameraX.** Optional Darkroom voice notes (M4A/AAC, <= 60s) are permitted via native platform audio APIs.
 - **Location:** One-shot `FusedLocationProviderClient` check-in button verified `< 150m` on backend. **NO `GeofencingClient`.**
 - **Glance Widget (4x2):** Single adaptive widget. Coil bitmaps MUST use `.size(400, 400).precision(Precision.INEXACT).allowHardware(false)` to stay under Android's 1MB `RemoteViews` binder cap.
 - **Silent FCM:** Send `data`-only payloads (no `notification` block) so `onMessageReceived` runs in background.

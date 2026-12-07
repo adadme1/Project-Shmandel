@@ -18,7 +18,7 @@ from sqlmodel import Session, select
 from app.auth import get_session
 from app.config import Settings, load_settings
 from app.db import build_engine, init_db
-from app.main import _ensure_blur_thumb_for_existing, _save_media_variants
+from app.main import _ensure_blur_thumb_for_existing, _media_type_for_filename, _save_media_variants
 from app.models import (
     DraftSession,
     EnvironmentType,
@@ -168,7 +168,7 @@ def get_overview(request: Request, session: Session = Depends(get_session)) -> d
 
     referenced: set[str] = set()
     for r in relics:
-        for fn in (r.u1_photo, r.u1_thumb, r.u1_blur_thumb, r.u2_photo, r.u2_thumb, r.u2_blur_thumb):
+        for fn in (r.u1_photo, r.u1_thumb, r.u1_blur_thumb, r.u1_audio, r.u2_photo, r.u2_thumb, r.u2_blur_thumb, r.u2_audio):
             if fn:
                 referenced.add(fn)
 
@@ -396,9 +396,11 @@ def delete_relic(
         relic.u1_photo,
         relic.u1_thumb,
         relic.u1_blur_thumb,
+        relic.u1_audio,
         relic.u2_photo,
         relic.u2_thumb,
         relic.u2_blur_thumb,
+        relic.u2_audio,
     ]
     session.delete(relic)
     session.commit()
@@ -495,7 +497,7 @@ def get_media_admin(filename: str, request: Request) -> FileResponse:
     file_path = request.app.state.settings.media_dir / safe
     if not file_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
-    return FileResponse(file_path, media_type="image/jpeg")
+    return FileResponse(file_path, media_type=_media_type_for_filename(safe))
 
 
 @admin_router.delete("/media/{filename}", status_code=status.HTTP_204_NO_CONTENT)
@@ -506,7 +508,7 @@ def delete_media_admin(filename: str, request: Request, session: Session = Depen
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
     for r in session.exec(select(Relic)).all():
         changed = False
-        for field in ("u1_photo", "u1_thumb", "u1_blur_thumb", "u2_photo", "u2_thumb", "u2_blur_thumb"):
+        for field in ("u1_photo", "u1_thumb", "u1_blur_thumb", "u1_audio", "u2_photo", "u2_thumb", "u2_blur_thumb", "u2_audio"):
             if getattr(r, field) == safe:
                 setattr(r, field, None)
                 changed = True

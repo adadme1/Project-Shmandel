@@ -27,6 +27,10 @@ def _migrate_relics_table(engine: Engine) -> None:
             ("is_spicy", "ALTER TABLE relics ADD COLUMN is_spicy INTEGER NOT NULL DEFAULT 0"),
             ("u1_blur_thumb", "ALTER TABLE relics ADD COLUMN u1_blur_thumb VARCHAR"),
             ("u2_blur_thumb", "ALTER TABLE relics ADD COLUMN u2_blur_thumb VARCHAR"),
+            ("u1_audio", "ALTER TABLE relics ADD COLUMN u1_audio VARCHAR"),
+            ("u1_audio_duration_ms", "ALTER TABLE relics ADD COLUMN u1_audio_duration_ms INTEGER"),
+            ("u2_audio", "ALTER TABLE relics ADD COLUMN u2_audio VARCHAR"),
+            ("u2_audio_duration_ms", "ALTER TABLE relics ADD COLUMN u2_audio_duration_ms INTEGER"),
         ):
             if col not in existing_cols:
                 conn.exec_driver_sql(ddl)

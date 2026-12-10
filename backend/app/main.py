@@ -619,6 +619,8 @@ async def upload_relic(
     session: Session = Depends(get_session),
 ) -> RelicDTO:
     now = utcnow()
+    relic_id = (relic_id or "").strip() or None
+    quest_id = (quest_id or "").strip() or None
     _expire_stale_relics(session, now)
     raw = await file.read()
     media_dir: Path = request.app.state.settings.media_dir

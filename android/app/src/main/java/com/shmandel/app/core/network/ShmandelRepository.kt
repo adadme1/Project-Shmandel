@@ -312,7 +312,7 @@ class ShmandelRepository(
         }
         val uid = currentUserId
         val relics = api.getRelics().items.map { it.toEntity(uid) }
-        db.relicDao().upsertAll(relics)
+        db.relicDao().replaceAll(relics)
         ShmandelWidgetState.seedInitialSeenRelicsIfNeeded(context, relics)
         ShmandelNotifications.reconcileDarkroomReminders(context, relics)
         return relics
@@ -369,8 +369,8 @@ class ShmandelRepository(
             )
         }
         val dto = api.uploadRelic(
-            relicId = relicId?.toRequestBody(textPlain),
-            questId = questId?.toRequestBody(textPlain),
+            relicId = relicId?.takeIf { it.isNotBlank() }?.toRequestBody(textPlain),
+            questId = questId?.takeIf { it.isNotBlank() }?.toRequestBody(textPlain),
             caption = caption.toRequestBody(textPlain),
             lat = lat?.toString()?.toRequestBody(textPlain),
             lng = lng?.toString()?.toRequestBody(textPlain),
@@ -391,7 +391,6 @@ class ShmandelRepository(
         ShmandelWidgetState.updateAllWidgets(context)
         return entity
     }
-
     suspend fun registerFcmToken(token: String) {
         api.registerFcmToken(FcmTokenRequest(fcmToken = token))
     }

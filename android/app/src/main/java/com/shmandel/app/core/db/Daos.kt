@@ -4,8 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
-
 @Dao
 interface SpotDao {
     @Query("SELECT * FROM spots ORDER BY title ASC")
@@ -37,7 +37,14 @@ interface RelicDao {
 
     @Query("SELECT * FROM relics WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): RelicEntity?
+    @Query("DELETE FROM relics")
+    suspend fun clearAll()
 
+    @Transaction
+    suspend fun replaceAll(items: List<RelicEntity>) {
+        clearAll()
+        upsertAll(items)
+    }
     @Query(
         "SELECT * FROM relics WHERE status = 'DEVELOPING' AND partnerSubmitted = 1 AND mySubmitted = 0 " +
             "ORDER BY expiresAtEpochMs ASC LIMIT 1"

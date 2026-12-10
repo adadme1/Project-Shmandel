@@ -284,7 +284,7 @@ fun CaptureScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                val availW = maxWidth
+                                val availW = this.maxWidth
                                 val availH = 380.dp
                                 val r = capturedAspectRatio.coerceIn(0.38f, 2.60f)
                                 val frameW = minOf(availW, availH * r)
@@ -607,6 +607,9 @@ fun CaptureScreen(
                                 }.onFailure { err ->
                                     uploading = false
                                     errorMsg = repository.formatApiError(err)
+                                    if (err is retrofit2.HttpException && err.code() == 404) {
+                                        scope.launch { runCatching { repository.syncRelics() } }
+                                    }
                                 }
                             }
                         },
